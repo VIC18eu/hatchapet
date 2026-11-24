@@ -42,6 +42,9 @@ local Theme = {
 		Luck = { emoji = "🍀", image = nil },
 		Crate = { emoji = "📦", image = nil },
 		Fusion = { emoji = "🧪", image = nil },
+		Trade = { emoji = "🤝", image = nil },
+		Booth = { emoji = "🏪", image = nil },
+		Home = { emoji = "🏠", image = nil },
 		Close = { emoji = "✖", image = nil },
 	},
 

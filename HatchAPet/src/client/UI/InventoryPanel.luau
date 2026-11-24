@@ -12,6 +12,7 @@ local PetInfo = require(Shared.PetInfo)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
 local Remotes = require(Shared.Remotes)
+local Worlds = require(Shared.Config.Worlds)
 
 local Components = require(script.Parent.Components)
 local Notifications = require(script.Parent.Notifications)
@@ -100,6 +101,17 @@ local function buildPetCard(pet, order: number)
 		TextColor3 = Theme.MONEY,
 		Parent = card,
 	})
+	-- The Trade Plaza has no pen: just show where the pet lives in the zoo.
+	if Worlds.isTradeWorld() then
+		Components.label({
+			Text = if pet.isInPen then "🐾 In your pen" else "📦 Stored",
+			Size = UDim2.new(1, -16, 0, 30),
+			Position = UDim2.new(0.5, 0, 1, -12),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Parent = card,
+		})
+		return
+	end
 	Components.button({
 		text = if pet.isInPen then "STORE" else "PLACE",
 		color = if pet.isInPen then Theme.ORANGE else Theme.GREEN,
@@ -120,15 +132,17 @@ local function buildDnaCard(dna, order: number, isHeld: boolean)
 	Components.icon("Dna", { Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), Parent = card })
 	Components.label({ Text = species.displayName, Size = UDim2.new(1, -10, 0, 24), Position = UDim2.fromOffset(5, 80), Parent = card })
 	Components.label({ Text = `{rarity.displayName}  •  ⏳ {NumberFormat.duration(PetMath.getIncubationSeconds(dna.petId))}`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 106), Parent = card })
+	-- DNA can only be held in the zoo (there are no incubators in the Trade Plaza).
+	local canHold = not isHeld and not Worlds.isTradeWorld()
 	local button = Components.button({
-		text = if isHeld then "IN HAND" else "HOLD",
-		color = if isHeld then Theme.GREY else Theme.CYAN,
+		text = if isHeld then "IN HAND" elseif canHold then "HOLD" else "IN ZOO",
+		color = if canHold then Theme.CYAN else Theme.GREY,
 		size = UDim2.new(1, -16, 0, 38),
 		position = UDim2.new(0.5, 0, 1, -8),
 		anchorPoint = Vector2.new(0.5, 1),
 		parent = card,
 	})
-	if not isHeld then
+	if canHold then
 		button.Activated:Connect(function()
 			task.spawn(function()
 				Remotes.getFunction("HoldDna"):InvokeServer(dna.uid)

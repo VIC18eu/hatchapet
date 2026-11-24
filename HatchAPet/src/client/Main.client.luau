@@ -1,11 +1,16 @@
 --[[
 	Client entry point: starts controllers first (state, world), then the UI.
+	The zoo and the Trade Plaza start different modules (see Config.Worlds).
 ]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Worlds = require(ReplicatedStorage:WaitForChild("Shared").Config.Worlds)
 
 local Controllers = script.Parent:WaitForChild("Controllers")
 local UI = script.Parent:WaitForChild("UI")
 
-local START_ORDER = {
+local MAIN_WORLD_MODULES = {
 	Controllers.StateController,
 	Controllers.SoundController,
 	Controllers.WorldController,
@@ -21,8 +26,28 @@ local START_ORDER = {
 	UI.FusionPanel,
 	UI.RewardsPanels,
 	UI.Tutorial,
+	UI.TravelDialog,
 	UI.AdminPanel,
 }
+
+-- No plots, incubators, DNA or shop purchases in the Trade Plaza.
+local TRADE_WORLD_MODULES = {
+	Controllers.StateController,
+	Controllers.SoundController,
+	Controllers.TradeWorldController,
+	Controllers.AdminController,
+	UI.Notifications,
+	UI.TravelDialog,
+	UI.Hud,
+	UI.HatchReveal,
+	UI.InventoryPanel,
+	UI.IndexPanel,
+	UI.TradePanel,
+	UI.BoothPanel,
+	UI.AdminPanel,
+}
+
+local START_ORDER = if Worlds.isTradeWorld() then TRADE_WORLD_MODULES else MAIN_WORLD_MODULES
 
 for _, moduleScript in START_ORDER do
 	local module = require(moduleScript)

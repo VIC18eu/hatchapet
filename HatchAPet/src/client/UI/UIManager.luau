@@ -36,6 +36,8 @@ function UIManager.createWindow(options: {
 	icon: string,
 	color: Color3,
 	size: Vector2,
+	-- Called by the X button instead of closing (e.g. "cancel this trade?").
+	onCloseRequested: (() -> ())?,
 }): Window
 	local frame = Components.create("Frame", {
 		Name = options.name,
@@ -96,7 +98,11 @@ function UIManager.createWindow(options: {
 		anchorPoint = Vector2.new(1, 0),
 		parent = frame,
 		onClick = function()
-			UIManager.close(options.name)
+			if options.onCloseRequested then
+				options.onCloseRequested()
+			else
+				UIManager.close(options.name)
+			end
 		end,
 	})
 

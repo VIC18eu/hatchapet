@@ -2,6 +2,9 @@
 	Always-visible HUD: menu buttons (left), money + income (bottom-left),
 	server event timer (bottom-right), playtime gift (right), held-DNA hint (bottom),
 	running fusion timer (right).
+
+	The menu depends on the world: the zoo has the full menu plus a Trade button; the
+	Trade Plaza only shows what works there (pets, index, trading, booth, way home).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +16,7 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
 local Rewards = require(Shared.Config.Rewards)
+local Worlds = require(Shared.Config.Worlds)
 
 local Components = require(script.Parent.Components)
 local ShopPanel = require(script.Parent.ShopPanel)
@@ -21,14 +25,49 @@ local StateController = require(script.Parent.Parent.Controllers.StateController
 local Theme = require(script.Parent.Theme)
 local UIManager = require(script.Parent.UIManager)
 
-local MENU_BUTTONS = {
-	{ panel = "Shop", text = "Shop", icon = "Shop", color = Theme.GREEN },
-	{ panel = "Index", text = "Index", icon = "Index", color = Theme.CYAN },
-	{ panel = "Inventory", text = "Pets", icon = "Pets", color = Theme.ORANGE },
-	{ panel = "Rewards", text = "Daily", icon = "Rewards", color = Theme.PINK },
-	{ panel = "Quests", text = "Quests", icon = "Quests", color = Theme.YELLOW },
-	{ panel = "Codes", text = "Codes", icon = "Codes", color = Theme.PURPLE },
+local TRADE_COLOR = Color3.fromRGB(255, 170, 30)
+
+type MenuEntry = {
+	key: string,
+	text: string,
+	icon: string,
+	color: Color3,
+	panel: string?, -- toggles this UIManager panel...
+	onClick: (() -> ())?, -- ...or runs this instead
 }
+
+-- Panels of the other world are required lazily, only when their button is pressed.
+local function openTravel(worldId: string)
+	require(script.Parent.TravelDialog).open(worldId)
+end
+
+local MAIN_MENU: { MenuEntry } = {
+	{ key = "Shop", panel = "Shop", text = "Shop", icon = "Shop", color = Theme.GREEN },
+	{ key = "Index", panel = "Index", text = "Index", icon = "Index", color = Theme.CYAN },
+	{ key = "Inventory", panel = "Inventory", text = "Pets", icon = "Pets", color = Theme.ORANGE },
+	{ key = "Rewards", panel = "Rewards", text = "Daily", icon = "Rewards", color = Theme.PINK },
+	{ key = "Quests", panel = "Quests", text = "Quests", icon = "Quests", color = Theme.YELLOW },
+	{ key = "Codes", panel = "Codes", text = "Codes", icon = "Codes", color = Theme.PURPLE },
+	{ key = "Trade", text = "Trade", icon = "Trade", color = TRADE_COLOR, onClick = function()
+		openTravel("Trade")
+	end },
+}
+
+local TRADE_MENU: { MenuEntry } = {
+	{ key = "Inventory", panel = "Inventory", text = "Pets", icon = "Pets", color = Theme.ORANGE },
+	{ key = "Index", panel = "Index", text = "Index", icon = "Index", color = Theme.CYAN },
+	{ key = "Trade", text = "Trade", icon = "Trade", color = TRADE_COLOR, onClick = function()
+		require(script.Parent.TradePanel).openPlayersList()
+	end },
+	{ key = "Booth", text = "Booth", icon = "Booth", color = Theme.PINK, onClick = function()
+		require(script.Parent.BoothPanel).open()
+	end },
+	{ key = "Home", text = "Zoo", icon = "Home", color = Theme.GREEN, onClick = function()
+		openTravel("Main")
+	end },
+}
+
+local MENU_BUTTONS = if Worlds.isTradeWorld() then TRADE_MENU else MAIN_MENU
 
 local Hud = {}
 
@@ -61,10 +100,14 @@ local function buildMenu(screenGui: ScreenGui)
 			layoutOrder = order,
 			parent = column,
 			onClick = function()
-				UIManager.toggle(entry.panel)
+				if entry.onClick then
+					entry.onClick()
+				elseif entry.panel then
+					UIManager.toggle(entry.panel)
+				end
 			end,
 		})
-		badges[entry.panel] = Components.badge(button)
+		badges[entry.key] = Components.badge(button)
 	end
 end
 
@@ -245,7 +288,9 @@ local function updateTimers()
 	updateFusionTimer()
 
 	-- The shop badge follows the free shop gift timer, so refresh it here too.
-	badges.Shop.Visible = ShopPanel.hasSomethingNew(StateController.get())
+	if badges.Shop then
+		badges.Shop.Visible = ShopPanel.hasSomethingNew(StateController.get())
+	end
 
 	local giftIndex, giftRemaining = getNextGift(StateController.get())
 	giftButton.Visible = giftIndex ~= nil
@@ -259,7 +304,9 @@ local function updateBadges(state)
 	local dailyInfo = state.dailyInfo
 	local giftIndex, giftRemaining = getNextGift(state)
 	local isGiftReady = giftIndex ~= nil and giftRemaining <= 0
-	badges.Rewards.Visible = (dailyInfo ~= nil and dailyInfo.canClaim) or isGiftReady
+	if badges.Rewards then
+		badges.Rewards.Visible = (dailyInfo ~= nil and dailyInfo.canClaim) or isGiftReady
+	end
 
 	local hasClaimableQuest = false
 	for _, entry in state.quests and state.quests.entries or {} do
@@ -267,7 +314,9 @@ local function updateBadges(state)
 			hasClaimableQuest = true
 		end
 	end
-	badges.Quests.Visible = hasClaimableQuest
+	if badges.Quests then
+		badges.Quests.Visible = hasClaimableQuest
+	end
 end
 
 -- During the tutorial the Tutorial module gives all the directions instead.
