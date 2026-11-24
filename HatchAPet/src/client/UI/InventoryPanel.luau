@@ -1,0 +1,220 @@
+--[[
+	Pets inventory (place in / store from the pen) and DNA inventory (choose which DNA to hold).
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Economy = require(Shared.Config.Economy)
+local Modifiers = require(Shared.Config.Modifiers)
+local NumberFormat = require(Shared.Util.NumberFormat)
+local PetInfo = require(Shared.PetInfo)
+local PetMath = require(Shared.PetMath)
+local Pets = require(Shared.Config.Pets)
+local Remotes = require(Shared.Remotes)
+
+local Components = require(script.Parent.Components)
+local Notifications = require(script.Parent.Notifications)
+local PanelWidgets = require(script.Parent.PanelWidgets)
+local StateController = require(script.Parent.Parent.Controllers.StateController)
+local Theme = require(script.Parent.Theme)
+local UIManager = require(script.Parent.UIManager)
+
+local PANEL_NAME = "Inventory"
+-- ViewportFrames are expensive; only the best pets get a card.
+local MAX_PET_CARDS = 120
+local GRID_TOP = 84
+
+local InventoryPanel = {}
+
+local window
+local summaryLabel: TextLabel
+local petsGrid: ScrollingFrame
+local dnaGrid: ScrollingFrame
+local activeTab = "Pets"
+local lastRenderSignature = ""
+
+local function sortPets(pets): { any }
+	local list = {}
+	for _, pet in pets do
+		table.insert(list, pet)
+	end
+	table.sort(list, function(first, second)
+		if first.isInPen ~= second.isInPen then
+			return first.isInPen
+		end
+		return PetMath.getPetIncome(first) > PetMath.getPetIncome(second)
+	end)
+	return list
+end
+
+local function addModifierTags(card: Frame, pet)
+	local row = Components.create("Frame", {
+		Size = UDim2.new(1, -12, 0, 20),
+		Position = UDim2.fromOffset(6, 6),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = card,
+	}, {
+		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 3) }),
+	})
+	for _, modifier in Modifiers.List do
+		if pet.modifiers[modifier.id] then
+			local tag = Components.create("Frame", { Size = UDim2.fromOffset(44, 20), BackgroundColor3 = modifier.color, ZIndex = 3, Parent = row }, { Components.corner(6), Components.stroke(2) })
+			Components.label({ Text = modifier.displayName, Size = UDim2.fromScale(0.9, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4, Parent = tag })
+		end
+	end
+end
+
+local function togglePen(pet)
+	local remoteName = if pet.isInPen then "RemovePetFromPen" else "PlacePetInPen"
+	task.spawn(function()
+		local isOk, message = Remotes.getFunction(remoteName):InvokeServer(pet.uid)
+		if not isOk and message then
+			Notifications.toast(message, "error")
+		end
+	end)
+end
+
+local function buildPetCard(pet, order: number)
+	local rarity = PetInfo.getRarity(pet)
+	local card = PanelWidgets.card(petsGrid, { color = if rarity.isRainbow then Theme.PURPLE else rarity.color, layoutOrder = order })
+	if pet.isInPen then
+		local stroke = card:FindFirstChildOfClass("UIStroke") :: UIStroke
+		stroke.Color = Theme.GREEN
+		stroke.Thickness = 5
+	end
+
+	local viewportHolder = Components.create("Frame", { Size = UDim2.new(1, -12, 0, 100), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = card })
+	Components.petRecordViewport(viewportHolder, pet)
+	addModifierTags(card, pet)
+	if rarity.isFusion then
+		Components.label({ Text = `🧬 T{PetInfo.getTier(pet)}`, Size = UDim2.fromOffset(56, 20), Position = UDim2.new(1, -6, 0, 84), AnchorPoint = Vector2.new(1, 0), ZIndex = 3, Parent = card })
+	end
+
+	Components.label({ Text = PetInfo.getFullName(pet), Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 108), Parent = card })
+	Components.label({
+		Text = `{NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet))}  •  {NumberFormat.weightKg(PetMath.getPetWeightKg(pet))}`,
+		Size = UDim2.new(1, -10, 0, 20),
+		Position = UDim2.fromOffset(5, 132),
+		TextColor3 = Theme.MONEY,
+		Parent = card,
+	})
+	Components.button({
+		text = if pet.isInPen then "STORE" else "PLACE",
+		color = if pet.isInPen then Theme.ORANGE else Theme.GREEN,
+		size = UDim2.new(1, -16, 0, 40),
+		position = UDim2.new(0.5, 0, 1, -8),
+		anchorPoint = Vector2.new(0.5, 1),
+		parent = card,
+		onClick = function()
+			togglePen(pet)
+		end,
+	})
+end
+
+local function buildDnaCard(dna, order: number, isHeld: boolean)
+	local species = Pets.get(dna.petId)
+	local rarity = PetMath.getRarityOf(dna.petId)
+	local card = PanelWidgets.card(dnaGrid, { color = if rarity.isRainbow then Theme.PURPLE else rarity.color, layoutOrder = order })
+	Components.icon("Dna", { Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), Parent = card })
+	Components.label({ Text = species.displayName, Size = UDim2.new(1, -10, 0, 24), Position = UDim2.fromOffset(5, 80), Parent = card })
+	Components.label({ Text = `{rarity.displayName}  •  ⏳ {NumberFormat.duration(PetMath.getIncubationSeconds(dna.petId))}`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 106), Parent = card })
+	local button = Components.button({
+		text = if isHeld then "IN HAND" else "HOLD",
+		color = if isHeld then Theme.GREY else Theme.CYAN,
+		size = UDim2.new(1, -16, 0, 38),
+		position = UDim2.new(0.5, 0, 1, -8),
+		anchorPoint = Vector2.new(0.5, 1),
+		parent = card,
+	})
+	if not isHeld then
+		button.Activated:Connect(function()
+			task.spawn(function()
+				Remotes.getFunction("HoldDna"):InvokeServer(dna.uid)
+			end)
+		end)
+	end
+end
+
+local function getRenderSignature(state): string
+	local parts = { activeTab }
+	for uid, pet in state.pets do
+		table.insert(parts, uid .. (if pet.isInPen then "1" else "0"))
+	end
+	table.sort(parts)
+	table.insert(parts, if state.heldDna then state.heldDna.uid else "-")
+	for _, dna in state.dnaInventory do
+		table.insert(parts, dna.uid)
+	end
+	return table.concat(parts, ",")
+end
+
+local function render(state)
+	local petCount = 0
+	for _ in state.pets do
+		petCount += 1
+	end
+	summaryLabel.Text = `🐾 Pen {StateController.getPetCountInPen()}/{state.penCapacity}   •   Pets {petCount}/{Economy.PET_INVENTORY_CAP}   •   🧬 DNA {#state.dnaInventory + (if state.heldDna then 1 else 0)}/{Economy.DNA_INVENTORY_CAP}`
+
+	local signature = getRenderSignature(state)
+	if signature == lastRenderSignature then
+		return
+	end
+	lastRenderSignature = signature
+
+	petsGrid.Visible = activeTab == "Pets"
+	dnaGrid.Visible = activeTab == "Dna"
+	if activeTab == "Pets" then
+		Components.clearChildren(petsGrid, { "UICorner", "UIPadding", "UIGridLayout" })
+		for order, pet in sortPets(state.pets) do
+			if order > MAX_PET_CARDS then
+				break
+			end
+			buildPetCard(pet, order)
+		end
+	else
+		Components.clearChildren(dnaGrid, { "UICorner", "UIPadding", "UIGridLayout" })
+		if state.heldDna then
+			buildDnaCard(state.heldDna, 0, true)
+		end
+		for order, dna in state.dnaInventory do
+			buildDnaCard(dna, order, false)
+		end
+	end
+end
+
+local function renderIfOpen()
+	local state = StateController.get()
+	if state and UIManager.isOpen(PANEL_NAME) then
+		render(state)
+	end
+end
+
+function InventoryPanel.start()
+	window = UIManager.createWindow({ name = PANEL_NAME, title = "MY PETS", icon = "Pets", color = Theme.ORANGE, size = Vector2.new(820, 540) })
+	local content = window.content
+
+	local selectTab = PanelWidgets.tabs(content, {
+		{ key = "Pets", text = "PETS", color = Theme.ORANGE },
+		{ key = "Dna", text = "DNA", color = Theme.CYAN },
+	}, function(key)
+		activeTab = key
+		lastRenderSignature = ""
+		renderIfOpen()
+	end)
+
+	summaryLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 50), TextColor3 = Theme.TEXT_DARK, Parent = content })
+	petsGrid = PanelWidgets.scrollGrid(content, { cellSize = Vector2.new(170, 214), topOffset = GRID_TOP })
+	dnaGrid = PanelWidgets.scrollGrid(content, { cellSize = Vector2.new(170, 170), topOffset = GRID_TOP })
+	dnaGrid.Visible = false
+
+	window.opened:connect(function()
+		lastRenderSignature = ""
+		renderIfOpen()
+	end)
+	StateController.changed:connect(renderIfOpen)
+	selectTab("Pets")
+end
+
+return InventoryPanel
