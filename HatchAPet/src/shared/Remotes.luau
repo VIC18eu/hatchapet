@@ -26,6 +26,12 @@ local FUNCTIONS = {
 	"StartFusion", -- (uidA, uidB) -> (ok, message)
 	"CancelFusion", -- () -> (ok, message)
 	"ClaimFusion", -- () -> (ok, message)
+	"TravelToWorld", -- ("Main" | "Trade") -> (ok, message)
+	"RequestTrade", -- (targetUserId) -> (ok, message)
+	"RespondToTrade", -- (fromUserId, isAccepted) -> (ok, message)
+	"UpdateTrade", -- (action, value) -> (ok, message); see TradeService
+	"BoothAction", -- (action, payload) -> (ok, message); see BoothService
+	"BuyBoothListing", -- (boothId, slot, expectedUid, expectedPrice) -> (ok, message)
 	"AdminRequest", -- admin panel: ("query" | "run", name, payload) -> (ok, result)
 }
 
@@ -35,6 +41,8 @@ local EVENTS = {
 	"Notify", -- server -> client: toast message
 	"PetHatched", -- server -> client: hatch reveal
 	"FusionCompleted", -- server -> client: fusion reveal (pet, isInPen, mutatedModifierIds)
+	"TradeEvent", -- server -> client: (kind, payload) trade requests, session updates, results
+	"BoothEvent", -- server -> client: (kind, payload) open booth manager / purchase dialog
 	"OfflineEarnings", -- server -> client: welcome-back popup
 	"Announcement", -- server -> all: rare hatch broadcast
 	"MoneyCollected", -- server -> client: collect pad feedback

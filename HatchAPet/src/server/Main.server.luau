@@ -10,11 +10,13 @@
 
 local Players = game:GetService("Players")
 
-local Remotes = require(game:GetService("ReplicatedStorage").Shared.Remotes)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Remotes = require(Shared.Remotes)
+local Worlds = require(Shared.Config.Worlds)
 
 -- Order matters: later services rely on earlier ones being loaded for the player
 -- (e.g. PenService needs the plot from PlotService).
-local SERVICE_ORDER = {
+local MAIN_WORLD_SERVICES = {
 	"DataService",
 	"StateService",
 	"MonetizationService",
@@ -28,8 +30,25 @@ local SERVICE_ORDER = {
 	"RewardService",
 	"QuestService",
 	"LeaderboardService",
+	"TravelService",
 	"AdminService",
 }
+
+-- The Trade Plaza has no plots, pens or incubators: only what trading needs.
+local TRADE_WORLD_SERVICES = {
+	"DataService",
+	"StateService",
+	"MonetizationService",
+	"EventService",
+	"EconomyService",
+	"TradeWorldService",
+	"TradeService",
+	"BoothService",
+	"TravelService",
+	"AdminService",
+}
+
+local SERVICE_ORDER = if Worlds.isTradeWorld() then TRADE_WORLD_SERVICES else MAIN_WORLD_SERVICES
 
 local services = {}
 local loadedPlayers: { [Player]: boolean } = {}

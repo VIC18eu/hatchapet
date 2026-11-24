@@ -4,13 +4,15 @@
 
 	When the place already has a saved workspace.World (see MapExporter), that map is
 	used as-is so it can be edited in Studio; only the lighting is still set from code,
-	and the Fusion Machine is added to the hub if that saved map predates it.
+	and the Fusion Machine and Trade Plaza portal are added to the hub if that saved map
+	predates them.
 ]]
 
 local Lighting = game:GetService("Lighting")
 
 local FusionMachineBuilder = require(script.Parent.FusionMachineBuilder)
 local PlotLayout = require(script.Parent.PlotLayout)
+local TravelPortalBuilder = require(script.Parent.TravelPortalBuilder)
 local WorldParts = require(script.Parent.WorldParts)
 
 local HUB_RADIUS = 55
@@ -19,6 +21,27 @@ local NAVY = Color3.fromRGB(27, 27, 58)
 -- The Fusion Machine stands on the hub's centre; the spawn sits in front of it.
 local FUSION_MACHINE_ORIGIN = CFrame.new(0, 0.5, 0)
 local HUB_SPAWN_POSITION = Vector3.new(0, 0.6, -30)
+-- The Trade Plaza portal stands in the gap between two plot paths, facing the centre.
+local TRADE_PORTAL_ANGLE = math.rad(150)
+local TRADE_PORTAL_DISTANCE = 43
+local TRADE_PORTAL_NAME = "TradePortal"
+
+local function getTradePortalOrigin(): CFrame
+	local position = Vector3.new(math.sin(TRADE_PORTAL_ANGLE), 0, math.cos(TRADE_PORTAL_ANGLE)) * TRADE_PORTAL_DISTANCE + Vector3.new(0, 0.5, 0)
+	return CFrame.lookAt(position, Vector3.new(0, 0.5, 0))
+end
+
+local function buildTradePortal(hub: Instance)
+	TravelPortalBuilder.build(hub, getTradePortalOrigin(), {
+		name = TRADE_PORTAL_NAME,
+		destination = "Trade",
+		title = "TRADE PLAZA",
+		subtitle = "Trade pets & open your booth!",
+		actionText = "Travel",
+		color = Color3.fromRGB(255, 170, 30),
+		secondaryColor = Color3.fromRGB(255, 240, 120),
+	})
+end
 
 local WorldBuilder = {
 	FOLDER_NAME = "World",
@@ -155,6 +178,7 @@ local function buildHub(parent: Instance): Model
 	end
 
 	FusionMachineBuilder.build(hub, FUSION_MACHINE_ORIGIN)
+	buildTradePortal(hub)
 	return hub
 end
 
@@ -162,9 +186,15 @@ end
 	Maps saved before the Fusion Machine existed get it at runtime. Their spawn sat on
 	the hub centre, so it moves out of the machine's footprint.
 ]]
-local function ensureFusionMachine(world: Instance)
+local function ensureHubAdditions(world: Instance)
 	local hub = world:FindFirstChild("Hub")
-	if not hub or hub:FindFirstChild(FusionMachineBuilder.MODEL_NAME, true) then
+	if not hub then
+		return
+	end
+	if not hub:FindFirstChild(TRADE_PORTAL_NAME, true) then
+		buildTradePortal(hub)
+	end
+	if hub:FindFirstChild(FusionMachineBuilder.MODEL_NAME, true) then
 		return
 	end
 	FusionMachineBuilder.build(hub, FUSION_MACHINE_ORIGIN)
@@ -238,6 +268,11 @@ local function buildDecorations(parent: Instance)
 	end
 end
 
+-- Lighting shared by every world (the Trade Plaza uses it too).
+function WorldBuilder.applyLighting()
+	configureLighting()
+end
+
 -- Builds the shared geometry (baseplate, hub, paths, trees) into workspace.World.
 -- Also used in Edit mode by MapExporter to save an editable copy into the place.
 function WorldBuilder.buildMap(): Folder
@@ -257,7 +292,7 @@ function WorldBuilder.build(): Folder
 	configureLighting()
 	local savedWorld = workspace:FindFirstChild(WorldBuilder.FOLDER_NAME)
 	if savedWorld and savedWorld:IsA("Folder") then
-		ensureFusionMachine(savedWorld)
+		ensureHubAdditions(savedWorld)
 		return savedWorld
 	end
 	return WorldBuilder.buildMap()

@@ -1,0 +1,130 @@
+--[[
+	Travel between the zoo and the Trade Plaza (both places of the experience).
+
+	Players travel through portals (any ProximityPrompt named "TravelPrompt" with a
+	"Destination" attribute) or the HUD button (TravelToWorld remote).
+
+	Data safety: the player's data is saved right before teleporting, and the destination
+	server only loads it once this server releases the session lock when the player
+	leaves (see DataService), so nothing can be duplicated or lost on the way.
+]]
+
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Remotes = require(Shared.Remotes)
+local TradeConfig = require(Shared.Config.Trade)
+local Worlds = require(Shared.Config.Worlds)
+
+local PROMPT_NAME = "TravelPrompt"
+local WORLD_NAMES = { Main = "your zoo", Trade = "the Trade Plaza" }
+
+local TravelService = {}
+
+local services
+local lastTravelAt: { [Player]: number } = {}
+local travellingPlayers: { [Player]: boolean } = {}
+
+local function notify(player: Player, message: string, kind: string)
+	services.StateService.notify(player, message, kind)
+end
+
+--[[
+	Sends the player to `worldId`. Returns false (and tells the player why) when the
+	trip is not possible right now.
+]]
+function TravelService.travel(player: Player, worldId: string): (boolean, string?)
+	if worldId ~= "Main" and worldId ~= "Trade" then
+		return false, "Unknown destination"
+	end
+	if worldId == Worlds.getCurrent() then
+		return false, "You are already there"
+	end
+	if not services.DataService.get(player) then
+		return false, "Still loading"
+	end
+	local placeId = Worlds.getPlaceId(worldId)
+	if placeId == 0 then
+		notify(player, "The Trade Plaza is coming soon!", "info")
+		return false, "Coming soon"
+	end
+	if RunService:IsStudio() then
+		notify(player, `Teleports only work in the published game (would go to {WORLD_NAMES[worldId]}).`, "info")
+		return false, "Not available in Studio"
+	end
+	local now = os.clock()
+	if travellingPlayers[player] or (lastTravelAt[player] or 0) + TradeConfig.TRAVEL_COOLDOWN_SECONDS > now then
+		return false, "Already travelling"
+	end
+	lastTravelAt[player] = now
+	travellingPlayers[player] = true
+
+	-- Leave nothing half-done behind (an open trade, a booth with listings...).
+	for _, hookOwner in { services.TradeService, services.BoothService } do
+		if hookOwner and hookOwner.onPlayerTravelling then
+			hookOwner.onPlayerTravelling(player)
+		end
+	end
+
+	notify(player, `Travelling to {WORLD_NAMES[worldId]}...`, "info")
+	services.DataService.save(player)
+	local isOk, failure = pcall(function()
+		TeleportService:TeleportAsync(placeId, { player })
+	end)
+	if not isOk then
+		travellingPlayers[player] = nil
+		warn(`[TravelService] Teleport of {player.Name} failed: {failure}`)
+		notify(player, "Travel failed, please try again!", "error")
+		return false, "Teleport failed"
+	end
+	return true
+end
+
+local function watchPrompt(prompt: Instance)
+	if not prompt:IsA("ProximityPrompt") or prompt.Name ~= PROMPT_NAME then
+		return
+	end
+	prompt.Triggered:Connect(function(player)
+		local destination = prompt:GetAttribute("Destination")
+		if type(destination) == "string" then
+			TravelService.travel(player, destination)
+		end
+	end)
+end
+
+function TravelService.init(registry)
+	services = registry
+	Remotes.getFunction("TravelToWorld").OnServerInvoke = function(player, worldId)
+		if type(worldId) ~= "string" then
+			return false, "Unknown destination"
+		end
+		return TravelService.travel(player, worldId)
+	end
+end
+
+function TravelService.start()
+	for _, descendant in workspace:GetDescendants() do
+		watchPrompt(descendant)
+	end
+	workspace.DescendantAdded:Connect(watchPrompt)
+
+	TeleportService.TeleportInitFailed:Connect(function(player, _result, errorMessage)
+		travellingPlayers[player] = nil
+		warn(`[TravelService] Teleport init failed for {player.Name}: {errorMessage}`)
+		if player.Parent then
+			notify(player, "Travel failed, please try again!", "error")
+		end
+	end)
+end
+
+function TravelService.unloadPlayer(player: Player)
+	lastTravelAt[player] = nil
+	travellingPlayers[player] = nil
+end
+
+function TravelService.isTravelling(player: Player): boolean
+	return travellingPlayers[player] == true
+end
+
+return TravelService
