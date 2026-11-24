@@ -1,0 +1,177 @@
+--[[
+	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain) plus the admin
+	server boost.
+
+	State is published as workspace attributes so every client can show the timer:
+	  EventId, EventEndsAt, NextEventAt  (server-synced unix time, see GetServerTimeNow)
+	  AutoEvents (boolean), BoostEndsAt (0 = no boost)
+
+	Automatic events start every INTERVAL_SECONDS while AutoEvents is on. Admins can
+	also start / stop an event at any time and add a temporary boost on top of it.
+]]
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Events = require(Shared.Config.Events)
+local Remotes = require(Shared.Remotes)
+
+local SCHEDULER_TICK_SECONDS = 1
+
+export type Boost = {
+	luckBonus: number,
+	incomeMultiplier: number,
+	modifierChanceMultiplier: number,
+	endsAt: number,
+}
+
+local EventService = {}
+
+local services
+local activeEvent: Events.ServerEvent? = nil
+local activeEndsAt = 0
+local nextEventAt = 0
+local isAutoEnabled = true
+local boost: Boost? = nil
+local random = Random.new()
+
+local function now(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- Events change everyone's luck, so resend state for the odds shown in the UI.
+local function refreshAllPlayers()
+	for player in services.DataService.getAllLoaded() do
+		services.StateService.markDirty(player)
+	end
+end
+
+local function publish()
+	workspace:SetAttribute("EventId", if activeEvent then activeEvent.id else "")
+	workspace:SetAttribute("EventEndsAt", if activeEvent then activeEndsAt else 0)
+	workspace:SetAttribute("NextEventAt", nextEventAt)
+	workspace:SetAttribute("AutoEvents", isAutoEnabled)
+	workspace:SetAttribute("BoostEndsAt", if boost then boost.endsAt else 0)
+end
+
+local function beginEvent(serverEvent: Events.ServerEvent, durationSeconds: number)
+	activeEvent = serverEvent
+	activeEndsAt = now() + durationSeconds
+	publish()
+	refreshAllPlayers()
+	Remotes.getEvent("Announcement"):FireAllClients({
+		kind = "event",
+		title = serverEvent.displayName,
+		message = serverEvent.description,
+		color = serverEvent.color,
+	})
+end
+
+local function finishEvent()
+	activeEvent = nil
+	activeEndsAt = 0
+	nextEventAt = now() + Events.INTERVAL_SECONDS
+	publish()
+	refreshAllPlayers()
+end
+
+local function tick()
+	local currentTime = now()
+	if activeEvent and currentTime >= activeEndsAt then
+		finishEvent()
+	elseif not activeEvent and isAutoEnabled and currentTime >= nextEventAt then
+		local serverEvent = Events.List[random:NextInteger(1, #Events.List)]
+		beginEvent(serverEvent, serverEvent.durationSeconds)
+	end
+	if boost and currentTime >= boost.endsAt then
+		EventService.clearBoost()
+	end
+end
+
+function EventService.init(registry)
+	services = registry
+end
+
+function EventService.start()
+	nextEventAt = now() + Events.INTERVAL_SECONDS
+	publish()
+	task.spawn(function()
+		while true do
+			task.wait(SCHEDULER_TICK_SECONDS)
+			tick()
+		end
+	end)
+end
+
+function EventService.getLuckBonus(): number
+	local eventBonus = if activeEvent then activeEvent.luckBonus else 0
+	return eventBonus + (if boost then boost.luckBonus else 0)
+end
+
+function EventService.getIncomeMultiplier(): number
+	local eventMultiplier = if activeEvent then activeEvent.incomeMultiplier else 1
+	return eventMultiplier * (if boost then boost.incomeMultiplier else 1)
+end
+
+function EventService.getModifierChanceMultiplier(): number
+	local eventMultiplier = if activeEvent then activeEvent.modifierChanceMultiplier else 1
+	return eventMultiplier * (if boost then boost.modifierChanceMultiplier else 1)
+end
+
+-- Admin: starts `eventId` now for `durationSeconds`, replacing any running event.
+function EventService.startEvent(eventId: string, durationSeconds: number): boolean
+	local serverEvent = Events.ById[eventId]
+	if not serverEvent then
+		return false
+	end
+	beginEvent(serverEvent, durationSeconds)
+	return true
+end
+
+-- Admin: ends the running event; the next automatic one is a full interval away.
+function EventService.stopEvent(): boolean
+	if not activeEvent then
+		return false
+	end
+	finishEvent()
+	return true
+end
+
+function EventService.setAutoEvents(isEnabled: boolean)
+	isAutoEnabled = isEnabled
+	if isEnabled and nextEventAt < now() then
+		nextEventAt = now() + Events.INTERVAL_SECONDS
+	end
+	publish()
+end
+
+function EventService.setBoost(luckBonus: number, incomeMultiplier: number, modifierChanceMultiplier: number, durationSeconds: number)
+	boost = {
+		luckBonus = luckBonus,
+		incomeMultiplier = incomeMultiplier,
+		modifierChanceMultiplier = modifierChanceMultiplier,
+		endsAt = now() + durationSeconds,
+	}
+	publish()
+	refreshAllPlayers()
+end
+
+function EventService.clearBoost()
+	if not boost then
+		return
+	end
+	boost = nil
+	publish()
+	refreshAllPlayers()
+end
+
+-- Snapshot for the admin panel.
+function EventService.getStatus(): { [string]: any }
+	return {
+		eventId = if activeEvent then activeEvent.id else nil,
+		eventEndsAt = activeEndsAt,
+		nextEventAt = nextEventAt,
+		isAutoEnabled = isAutoEnabled,
+		boost = boost,
+	}
+end
+
+return EventService

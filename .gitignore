@@ -1,0 +1,12 @@
+# Roblox place/model files (the source of truth is HatchAPet/src, synced with Rojo)
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+
+# Rojo
+sourcemap.json
+
+# Local Claude settings
+.claude/settings.local.json

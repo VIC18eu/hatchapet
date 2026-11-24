@@ -1,0 +1,304 @@
+--[[
+	DNA machine: free spins, buy/decline offers, the DNA held in hand,
+	the DNA inventory, luck upgrades, and DNA rewards (crates, daily, quests).
+]]
+
+local HttpService = game:GetService("HttpService")
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Economy = require(Shared.Config.Economy)
+local NumberFormat = require(Shared.Util.NumberFormat)
+local Odds = require(Shared.Odds)
+local PetMath = require(Shared.PetMath)
+local Pets = require(Shared.Config.Pets)
+local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Util.Signal)
+local WeightedRandom = require(Shared.Util.WeightedRandom)
+
+-- Anti-spam only; the client spin animation is the real pacing.
+local MIN_SECONDS_BETWEEN_SPINS = 0.4
+local DNA_TOOL_NAME = "DNA"
+
+export type Dna = { uid: string, petId: string }
+
+local DnaService = {
+	spun = Signal.new(), -- (player)
+	dnaBought = Signal.new(), -- (player, petId)
+}
+
+local services
+local pendingOffers: { [Player]: { petId: string, price: number } } = {}
+local lastSpinAt: { [Player]: number } = {}
+local characterConnections: { [Player]: RBXScriptConnection } = {}
+local random = Random.new()
+
+local function createDna(petId: string): Dna
+	return { uid = HttpService:GenerateGUID(false), petId = petId }
+end
+
+local function getDnaCount(data): number
+	return #data.dnaInventory + (if data.heldDna then 1 else 0)
+end
+
+function DnaService.getLuckFactor(player: Player): number
+	local data = services.DataService.get(player)
+	local luckFactor = 1 + (if data then data.luckLevel else 0) * Economy.LUCK_BONUS_PER_LEVEL
+	luckFactor += services.MonetizationService.getLuckBonus(player)
+	return luckFactor + services.EventService.getLuckBonus()
+end
+
+-- Rolls with the same table the shop shows in its odds disclosure (Shared.Odds).
+local function rollPetId(player: Player, minimumRarityOrder: number): string
+	local entries = Odds.getDnaOdds(minimumRarityOrder, DnaService.getLuckFactor(player))
+	local entry = WeightedRandom.pick(entries, function(candidate)
+		return candidate.weight
+	end, random)
+	assert(entry, "No eligible rarity to roll")
+	return entry.species[random:NextInteger(1, #entry.species)].id
+end
+
+-- Before the first purchase, only offer pets the player can afford so new players never get stuck.
+local function rollStarterPetId(player: Player, budget: number): string
+	local affordable = {}
+	for _, species in Pets.List do
+		if PetMath.getDnaPrice(species.id) <= budget then
+			table.insert(affordable, species)
+		end
+	end
+	if #affordable == 0 then
+		return rollPetId(player, 1)
+	end
+	return affordable[random:NextInteger(1, #affordable)].id
+end
+
+local function removeDnaTool(player: Player)
+	for _, container in { player:FindFirstChildOfClass("Backpack"), player.Character } do
+		local tool = container and container:FindFirstChild(DNA_TOOL_NAME)
+		if tool then
+			tool:Destroy()
+		end
+	end
+end
+
+local function createDnaTool(dna: Dna): Tool
+	local rarity = PetMath.getRarityOf(dna.petId)
+	local tool = Instance.new("Tool")
+	tool.Name = DNA_TOOL_NAME
+	tool.ToolTip = `{Pets.get(dna.petId).displayName} DNA`
+	tool.CanBeDropped = false
+	tool.Grip = CFrame.new(0, -0.4, 0)
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.8, 1.6, 0.8)
+	handle.Material = Enum.Material.Neon
+	handle.Color = rarity.color
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+
+	local glow = Instance.new("PointLight")
+	glow.Color = rarity.color
+	glow.Range = 6
+	glow.Parent = handle
+	return tool
+end
+
+-- Keeps the hand tool in sync with data.heldDna.
+local function refreshHeldTool(player: Player)
+	removeDnaTool(player)
+	local data = services.DataService.get(player)
+	if not data or not data.heldDna then
+		return
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack then
+		return
+	end
+	local tool = createDnaTool(data.heldDna)
+	tool.Parent = backpack
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:EquipTool(tool)
+	end
+end
+
+local function holdDna(player: Player, data, dna: Dna)
+	if data.heldDna then
+		table.insert(data.dnaInventory, data.heldDna)
+	end
+	data.heldDna = dna
+	refreshHeldTool(player)
+end
+
+local function onSpin(player: Player)
+	local data = services.DataService.get(player)
+	if not data then
+		return nil
+	end
+	local now = os.clock()
+	if (lastSpinAt[player] or 0) + MIN_SECONDS_BETWEEN_SPINS > now then
+		return nil
+	end
+	lastSpinAt[player] = now
+
+	local petId = if data.stats.DnaBought == 0 then rollStarterPetId(player, data.money) else rollPetId(player, 1)
+	local offer = { petId = petId, price = PetMath.getDnaPrice(petId) }
+	pendingOffers[player] = offer
+	data.stats.Spins += 1
+	DnaService.spun:fire(player)
+	return offer
+end
+
+local function onRespondToOffer(player: Player, isAccepting: unknown): (boolean, string?)
+	local offer = pendingOffers[player]
+	local data = services.DataService.get(player)
+	if not offer or not data then
+		return false, "No offer"
+	end
+	if isAccepting ~= true then
+		pendingOffers[player] = nil
+		return true
+	end
+	if getDnaCount(data) >= Economy.DNA_INVENTORY_CAP then
+		return false, "Your DNA inventory is full! Put some DNA in incubators first."
+	end
+	if not services.EconomyService.trySpend(player, offer.price) then
+		return false, `You need {NumberFormat.money(offer.price)}!`
+	end
+
+	pendingOffers[player] = nil
+	holdDna(player, data, createDna(offer.petId))
+	data.stats.DnaBought += 1
+	DnaService.dnaBought:fire(player, offer.petId)
+	services.StateService.markDirty(player)
+	return true
+end
+
+local function onHoldDna(player: Player, uid: unknown): boolean
+	local data = services.DataService.get(player)
+	if not data or type(uid) ~= "string" then
+		return false
+	end
+	for index, dna in data.dnaInventory do
+		if dna.uid == uid then
+			table.remove(data.dnaInventory, index)
+			holdDna(player, data, dna)
+			services.StateService.markDirty(player)
+			return true
+		end
+	end
+	return false
+end
+
+local function onBuyLuckUpgrade(player: Player): (boolean, string?)
+	local data = services.DataService.get(player)
+	if not data then
+		return false
+	end
+	local cost = Economy.getLuckUpgradeCost(data.luckLevel)
+	if not cost then
+		return false, "Luck is maxed!"
+	end
+	if not services.EconomyService.trySpend(player, cost) then
+		return false, `You need {NumberFormat.money(cost)}!`
+	end
+	data.luckLevel += 1
+	services.StateService.markDirty(player)
+	services.StateService.notify(player, `Luck upgraded to level {data.luckLevel}! 🍀`, "success")
+	return true
+end
+
+function DnaService.init(registry)
+	services = registry
+	Remotes.getFunction("RequestSpin").OnServerInvoke = onSpin
+	Remotes.getFunction("RespondToOffer").OnServerInvoke = onRespondToOffer
+	Remotes.getFunction("HoldDna").OnServerInvoke = onHoldDna
+	Remotes.getFunction("BuyLuckUpgrade").OnServerInvoke = onBuyLuckUpgrade
+
+	services.StateService.registerProvider("luckFactor", DnaService.getLuckFactor)
+end
+
+function DnaService.loadPlayer(player: Player)
+	characterConnections[player] = player.CharacterAdded:Connect(function(character)
+		character:WaitForChild("Humanoid", 10)
+		refreshHeldTool(player)
+	end)
+	if player.Character then
+		task.spawn(refreshHeldTool, player)
+	end
+end
+
+function DnaService.unloadPlayer(player: Player)
+	pendingOffers[player] = nil
+	lastSpinAt[player] = nil
+	if characterConnections[player] then
+		characterConnections[player]:Disconnect()
+		characterConnections[player] = nil
+	end
+end
+
+-- Removes and returns the DNA in the player's hand (for incubators).
+function DnaService.takeHeldDna(player: Player): Dna?
+	local data = services.DataService.get(player)
+	if not data or not data.heldDna then
+		return nil
+	end
+	local dna = data.heldDna
+	data.heldDna = false
+	refreshHeldTool(player)
+	services.StateService.markDirty(player)
+	return dna
+end
+
+-- Admin tool: gives the DNA of a specific pet (into the hand, or the inventory if busy).
+function DnaService.grantDna(player: Player, petId: string): boolean
+	local data = services.DataService.get(player)
+	if not data or not Pets.ById[petId] then
+		return false
+	end
+	local dna = createDna(petId)
+	if data.heldDna then
+		table.insert(data.dnaInventory, dna)
+	else
+		holdDna(player, data, dna)
+	end
+	services.StateService.markDirty(player)
+	return true
+end
+
+-- Admin tool: deletes the held DNA and the whole DNA inventory.
+function DnaService.clearDna(player: Player)
+	local data = services.DataService.get(player)
+	if not data then
+		return
+	end
+	data.heldDna = false
+	table.clear(data.dnaInventory)
+	pendingOffers[player] = nil
+	refreshHeldTool(player)
+	services.StateService.markDirty(player)
+end
+
+--[[
+	Rewards (crates, daily rewards, quests). Rewards always succeed even past the
+	inventory cap: a paid crate must never be lost.
+]]
+function DnaService.grantRandomDna(player: Player, minimumRarityOrder: number, _source: string): boolean
+	local data = services.DataService.get(player)
+	if not data then
+		return false
+	end
+	local dna = createDna(rollPetId(player, minimumRarityOrder))
+	if data.heldDna then
+		table.insert(data.dnaInventory, dna)
+	else
+		holdDna(player, data, dna)
+	end
+	local rarity = PetMath.getRarityOf(dna.petId)
+	services.StateService.notify(player, `You got {rarity.displayName} DNA: {Pets.get(dna.petId).displayName}!`, "rare")
+	services.StateService.markDirty(player)
+	return true
+end
+
+return DnaService

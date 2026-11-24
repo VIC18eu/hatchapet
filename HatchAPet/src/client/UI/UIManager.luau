@@ -1,0 +1,153 @@
+--[[
+	Owns the panels ScreenGui and guarantees only one panel is open at a time.
+	Panels are created with UIManager.createWindow and opened by name.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Components = require(script.Parent.Components)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
+local Theme = require(script.Parent.Theme)
+
+export type Window = {
+	name: string,
+	frame: Frame,
+	content: Frame,
+	opened: any,
+	closed: any,
+}
+
+local UIManager = {}
+
+local panelsGui: ScreenGui? = nil
+local windows: { [string]: Window } = {}
+local openWindowName: string? = nil
+
+local function getPanelsGui(): ScreenGui
+	if not panelsGui then
+		panelsGui = Components.screenGui("Panels", 10)
+	end
+	return panelsGui :: ScreenGui
+end
+
+function UIManager.createWindow(options: {
+	name: string,
+	title: string,
+	icon: string,
+	color: Color3,
+	size: Vector2,
+}): Window
+	local frame = Components.create("Frame", {
+		Name = options.name,
+		Size = UDim2.fromOffset(options.size.X, options.size.Y),
+		Position = UDim2.fromScale(0.5, 0.52),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Theme.PANEL,
+		Visible = false,
+		Parent = getPanelsGui(),
+	}, { Components.corner(20), Components.stroke(4) })
+	Components.adaptiveScale(frame)
+
+	local header = Components.create("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 58),
+		BackgroundColor3 = options.color,
+		Parent = frame,
+	}, {
+		Components.corner(20),
+		Components.stroke(4),
+		Components.verticalGradient(Theme.lighten(options.color, 0.3), options.color),
+	})
+	Components.icon(options.icon, {
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.new(0, 14, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Parent = header,
+	})
+	Components.label({
+		Text = options.title,
+		Size = UDim2.new(1, -140, 0, 40),
+		Position = UDim2.new(0, 66, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = header,
+	})
+
+	local window: Window = {
+		name = options.name,
+		frame = frame,
+		content = Components.create("Frame", {
+			Name = "Content",
+			Size = UDim2.new(1, -28, 1, -78),
+			Position = UDim2.new(0.5, 0, 0, 68),
+			AnchorPoint = Vector2.new(0.5, 0),
+			BackgroundTransparency = 1,
+			Parent = frame,
+		}),
+		opened = Signal.new(),
+		closed = Signal.new(),
+	}
+
+	Components.button({
+		text = "X",
+		color = Theme.RED,
+		size = UDim2.fromOffset(48, 48),
+		position = UDim2.new(1, 10, 0, -10),
+		anchorPoint = Vector2.new(1, 0),
+		parent = frame,
+		onClick = function()
+			UIManager.close(options.name)
+		end,
+	})
+
+	windows[options.name] = window
+	return window
+end
+
+function UIManager.open(name: string)
+	local window = windows[name]
+	if not window then
+		return
+	end
+	if openWindowName and openWindowName ~= name then
+		UIManager.close(openWindowName)
+	end
+	openWindowName = name
+	window.frame.Visible = true
+	Components.popIn(window.frame)
+	window.opened:fire()
+end
+
+function UIManager.close(name: string)
+	local window = windows[name]
+	if not window or not window.frame.Visible then
+		return
+	end
+	window.frame.Visible = false
+	if openWindowName == name then
+		openWindowName = nil
+	end
+	window.closed:fire()
+end
+
+function UIManager.toggle(name: string)
+	if openWindowName == name then
+		UIManager.close(name)
+	else
+		UIManager.open(name)
+	end
+end
+
+function UIManager.isOpen(name: string): boolean
+	return openWindowName == name
+end
+
+function UIManager.isAnyOpen(): boolean
+	return openWindowName ~= nil
+end
+
+function UIManager.getPanelsGui(): ScreenGui
+	return getPanelsGui()
+end
+
+return UIManager
