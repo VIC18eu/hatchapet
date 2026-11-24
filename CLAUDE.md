@@ -114,6 +114,10 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - `TravelService` + `TravelPortalBuilder` (prompt "TravelPrompt" with attribute
   `Destination`); the hub portal is added by `WorldBuilder`, the plaza by
   `TradeWorldBuilder` (`TradeWorldService` builds it at runtime if not saved).
+- Plaza matchmaking: plaza servers publish {players, capacity, median income level} to a
+  MemoryStore sorted map (`PlazaDirectoryService`); zoo → plaza trips target the best
+  server (`server/Trade/PlazaMatchmaking`: occupancy + income similarity in log10 $/s,
+  tuning `PLAZA_*` in `Config/Trade`), falling back to a normal teleport. Off in Studio.
 - Client: `TradeWorldController` (Trade prompt on players, hides other owners' Manage
   prompt), `TradePanel`, `BoothPanel`, `PetCards`, `TravelDialog`; `Hud` menu per world.
 
