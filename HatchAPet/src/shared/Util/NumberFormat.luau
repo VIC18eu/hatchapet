@@ -55,6 +55,41 @@ function NumberFormat.abbreviate(value: number): string
 	return (if isNegative then "-" else "") .. text .. SUFFIXES[tier + 1]
 end
 
+--[[
+	Reads an amount typed by a player: "1500", "1,500", "$2.5M", "3b", "1.2 Qa", "4e15".
+	Returns nil for anything else (negative, NaN, infinite or unknown suffix).
+]]
+function NumberFormat.parse(text: string): number?
+	if type(text) ~= "string" then
+		return nil
+	end
+	local cleaned = string.gsub(string.gsub(text, "[%s,%$]", ""), "^%+", "")
+	local value: number? = nil
+	local mantissa, exponent = string.match(cleaned, "^(%d*%.?%d+)[eE](%d+)$")
+	if mantissa then
+		value = tonumber(mantissa) and (tonumber(mantissa) :: number) * 10 ^ (tonumber(exponent) :: number)
+	else
+		local digits, suffix = string.match(cleaned, "^(%d*%.?%d+)(%a*)$")
+		local base = digits and tonumber(digits)
+		if base then
+			if suffix == "" then
+				value = base
+			else
+				for tier, known in SUFFIXES do
+					if known ~= "" and string.lower(known) == string.lower(suffix) then
+						value = base * 10 ^ ((tier - 1) * 3)
+						break
+					end
+				end
+			end
+		end
+	end
+	if not value or value ~= value or value == math.huge or value < 0 then
+		return nil
+	end
+	return value
+end
+
 function NumberFormat.money(value: number): string
 	return "$" .. NumberFormat.abbreviate(value)
 end
