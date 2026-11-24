@@ -3,6 +3,9 @@
 
 	Fast-changing numbers are published as player attributes (cheap to replicate):
 	  Money, PenPending, IncomePerSecond
+
+	In the Trade Plaza there is no pen: nothing ticks and there is no collect pad. Time
+	spent there counts as offline time once the player is back in their zoo.
 ]]
 
 local Players = game:GetService("Players")
@@ -13,6 +16,7 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
+local Worlds = require(Shared.Config.Worlds)
 
 local TICK_SECONDS = 1
 local COLLECT_DEBOUNCE_SECONDS = 1
@@ -66,7 +70,7 @@ local function createLeaderstats(player: Player)
 end
 
 local function updateCollectLabel(player: Player, data)
-	local plot = services.PlotService.getPlot(player)
+	local plot = services.PlotService and services.PlotService.getPlot(player)
 	if plot then
 		plot.collectLabel.Text = `💰 {NumberFormat.money(data.penPending)}`
 	end
@@ -127,6 +131,9 @@ function EconomyService.init(registry)
 end
 
 function EconomyService.start()
+	if Worlds.isTradeWorld() then
+		return
+	end
 	for _, plot in services.PlotService.getAllPlots() do
 		plot.collectPad.Touched:Connect(function(hit)
 			onCollectPadTouched(plot, hit)
@@ -146,7 +153,9 @@ end
 function EconomyService.loadPlayer(player: Player)
 	local data = services.DataService.get(player)
 	createLeaderstats(player)
-	applyOfflineEarnings(player, data)
+	if not Worlds.isTradeWorld() then
+		applyOfflineEarnings(player, data)
+	end
 	syncAttributes(player, data, EconomyService.getIncomePerSecond(player))
 end
 
@@ -185,14 +194,23 @@ function EconomyService.addMoney(player: Player, amount: number)
 	syncAttributes(player, data, EconomyService.getIncomePerSecond(player))
 end
 
--- Gives money back (e.g. a cancelled fusion); unlike addMoney it does not count as earned.
-function EconomyService.refundMoney(player: Player, amount: number)
+-- Money that changes hands (refunds, trades, booth sales): unlike addMoney it does not
+-- count as earned, so it never inflates totalEarned or leaderboards.
+function EconomyService.creditMoney(player: Player, amount: number)
 	local data = services.DataService.get(player)
 	if not data or amount <= 0 then
 		return
 	end
 	data.money += amount
 	syncAttributes(player, data, EconomyService.getIncomePerSecond(player))
+end
+
+-- Re-publishes money and income (e.g. after pets changed owner in a trade).
+function EconomyService.refresh(player: Player)
+	local data = services.DataService.get(player)
+	if data then
+		syncAttributes(player, data, EconomyService.getIncomePerSecond(player))
+	end
 end
 
 -- Admin tool: sets the wallet to an exact amount (does not count as earned).

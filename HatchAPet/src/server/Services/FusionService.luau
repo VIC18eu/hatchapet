@@ -209,7 +209,7 @@ function FusionService.cancelFusion(player: Player): (boolean, string?)
 		services.PenService.addNewPet(player, pet)
 	end
 	local refund = math.floor(active.cost * FusionConfig.CANCEL_REFUND_RATE)
-	services.EconomyService.refundMoney(player, refund)
+	services.EconomyService.creditMoney(player, refund)
 	services.StateService.markDirty(player)
 	services.StateService.notify(player, `Fusion cancelled. Your pets are back and you got {NumberFormat.money(refund)} back.`, "info")
 	return true
