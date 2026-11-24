@@ -27,6 +27,19 @@ local Trade = {
 
 	-- Trade Plaza servers hold more players than zoo servers (set it in the place settings too).
 	TRADE_WORLD_MAX_PLAYERS = 24,
+
+	-- Plaza matchmaking (zoo -> Trade Plaza, see PlazaMatchmaking / PlazaDirectoryService).
+	-- Each plaza server republishes its player count and income level this often...
+	PLAZA_DIRECTORY_PUBLISH_SECONDS = 10,
+	-- ...and its entry disappears this long after the last publish (dead servers).
+	PLAZA_DIRECTORY_ENTRY_TTL_SECONDS = 45,
+	-- Slots kept free when picking a server (friends joining, players already on their way).
+	PLAZA_RESERVED_SLOTS = 1,
+	-- Server score = occupancy (0-1) * weight + income similarity (0-1) * weight.
+	PLAZA_OCCUPANCY_WEIGHT = 1,
+	PLAZA_INCOME_WEIGHT = 1.5,
+	-- Income is compared in orders of magnitude (log10 of $/s): this many apart scores 0.
+	PLAZA_INCOME_MAX_LEVEL_GAP = 3,
 }
 
 return table.freeze(Trade)

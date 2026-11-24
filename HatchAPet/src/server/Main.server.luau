@@ -30,6 +30,7 @@ local MAIN_WORLD_SERVICES = {
 	"RewardService",
 	"QuestService",
 	"LeaderboardService",
+	"PlazaDirectoryService",
 	"TravelService",
 	"AdminService",
 }
@@ -44,6 +45,7 @@ local TRADE_WORLD_SERVICES = {
 	"TradeWorldService",
 	"TradeService",
 	"BoothService",
+	"PlazaDirectoryService",
 	"TravelService",
 	"AdminService",
 }
