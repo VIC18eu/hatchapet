@@ -15,6 +15,22 @@ Design decisions live in `../GDD.md`.
 | `src/server/Services` | ServerScriptService.Server | Data, economy, pen, incubators, DNA, rewards, quests, events, leaderboards, Robux |
 | `src/client` | StarterPlayerScripts.Client | HUD, panels, spin machine, hatch reveal, world animation |
 
+## Trade Plaza place (one-time setup)
+
+The Trade Plaza is a second place in the same experience, running this same code.
+
+1. In Studio with the game open: **View → Asset Manager → Places**, right-click →
+   **Add New Place**, then open it (or create it from the Creator Dashboard).
+2. In that place, connect Rojo to this folder (same `default.project.json`) and publish.
+   The plaza map is built from code on start (or save an editable copy with
+   `MapExporter.generateTradeWorld()` in the command bar).
+3. Put its place id in `src/shared/Config/Worlds.luau` → `TRADE_PLACE_ID`, then publish
+   BOTH places again so they know about each other.
+4. Game Settings → Places → Trade Plaza → Max players ≈ 24.
+
+To preview the plaza in the main place in Studio: set the workspace attribute
+`PreviewTradeWorld` to true, press Play, and remove the attribute afterwards.
+
 ## Loading into Roblox Studio
 
 Either:

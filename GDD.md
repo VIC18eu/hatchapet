@@ -79,5 +79,14 @@ Todos juntos: ×2000.
 - Duração: 2h no T1, +20 min por tier, máximo 6h; conta offline. Uma fusão de cada vez.
 - Cancelar devolve os pets e 50% do preço.
 
+## Trade Plaza (place separado)
+- Portal no hub do zoo e botão "Trade" no HUD; teleporta para servidores de trade (~24 jogadores).
+- Trocas: pedido → janela com até 12 pets (fusões incluídas) + dinheiro de cada lado →
+  ambos READY → 5 s de contagem (qualquer alteração cancela) → troca atómica e gravada.
+- Barracas: 14 por servidor; reclamar, título (filtrado), até 6 pets à venda por dinheiro;
+  outros compram mesmo com o dono a passear. Taxa de venda configurável (0% por defeito).
+- Na Plaza não há cercado: o zoo rende à taxa offline enquanto estás lá.
+- Dados com session locking para impedir duplicação entre places.
+
 ## Mais tarde (fora da v1)
-- Rebirth, trocas, venda de personagens.
+- Rebirth.

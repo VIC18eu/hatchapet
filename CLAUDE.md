@@ -5,6 +5,15 @@ weight, modifiers) → pets earn money in a pen. Late game: the Fusion Machine i
 Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to the user in
 **Portuguese (PT-PT)**.
 
+## Two places, one codebase
+- **Main** (the zoo, 6 players) and **Trade** (the Trade Plaza, ~24 players) run the same
+  Rojo project. `Config/Worlds.luau` holds both place ids; `Worlds.isTradeWorld()` decides
+  which services (`Main.server.luau`) and client modules (`Main.client.luau`) start.
+- Studio preview of the plaza: set workspace attribute `PreviewTradeWorld = true` in the
+  main place before Play (remove it afterwards). Teleports don't work in Studio.
+- Player data uses **session locking** (`DataService`): a server only loads a profile once
+  the previous server released it, so pets can't be duplicated between places.
+
 ## Workflow
 
 - Code lives in `HatchAPet/src` and is synced to Studio by **Rojo** (`rojo serve` in
@@ -93,6 +102,20 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   readyAt }, bestTier }`; parents live inside `active` while fusing.
 - Remotes: `StartFusion`, `CancelFusion`, `ClaimFusion`, event `FusionCompleted`.
   Admin action `finishFusion` skips the timer.
+
+## Trading (Trade Plaza only)
+- `TradeService`: requests, trade sessions (pets + money, ready, 5 s countdown, any change
+  un-readies both), atomic swap without yielding, immediate save of both players,
+  `data.tradeHistory`. Pets move with `server/Trade/PetTransfer` (always to inventory).
+- `BoothService`: 14 booths (`BoothBuilder`), claim / list (price parsed with
+  `NumberFormat.parse`) / setPrice / unlist / setTitle (TextService filtered) / release;
+  `buy` re-checks the exact uid and price the buyer saw. Owner view in `state.booth`.
+- A pet can't be both offered in a trade and listed in a booth.
+- `TravelService` + `TravelPortalBuilder` (prompt "TravelPrompt" with attribute
+  `Destination`); the hub portal is added by `WorldBuilder`, the plaza by
+  `TradeWorldBuilder` (`TradeWorldService` builds it at runtime if not saved).
+- Client: `TradeWorldController` (Trade prompt on players, hides other owners' Manage
+  prompt), `TradePanel`, `BoothPanel`, `PetCards`, `TravelDialog`; `Hud` menu per world.
 
 ## Testing tips
 - The place uses StreamingEnabled: client code must not assume distant parts exist.
