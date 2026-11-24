@@ -1,0 +1,111 @@
+# Hatch a Pet! — project guide for Claude
+
+Roblox simulator (Luau, Rojo). Spin a DNA machine → incubate DNA → hatch pets (rarity,
+weight, modifiers) → pets earn money in a pen. Late game: the Fusion Machine in the hub.
+Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to the user in
+**Portuguese (PT-PT)**.
+
+## Workflow
+
+- Code lives in `HatchAPet/src` and is synced to Studio by **Rojo** (`rojo serve` in
+  `HatchAPet/`, already running most of the time). Edit the files, never the scripts in Studio.
+- Studio is reachable through the **Roblox Studio MCP** (`mcp__Roblox_Studio__*`): use it to
+  play-test, read console output and run Luau in Edit/Server/Client.
+- The map (`Workspace.World`, `Workspace.Plots`) is saved in the place. Code only builds
+  pieces that are missing (see `WorldBuilder.build`, `PlotService.getOrBuildPlot`).
+- `hatchapet.rbxl` in the root is a place file, not source.
+- Commit after every change with the `commit` skill (Conventional Commits, English).
+
+## Layout (Rojo → Roblox)
+
+| Folder | Roblox | Contents |
+|---|---|---|
+| `src/shared` | `ReplicatedStorage.Shared` | Config, pure math, PetFactory, Remotes, utils |
+| `src/server` | `ServerScriptService.Server` | `Main.server.luau`, `Services/`, `World/`, `Admin/` |
+| `src/client` | `StarterPlayerScripts.Client` | `Main.client.luau`, `Controllers/`, `UI/` |
+
+### Shared
+- `Config/` — **all tuning**: `Pets` (species), `Rarities`, `Modifiers`, `Economy`
+  (prices/curves/caps), `Products` (Robux), `Rewards`, `Events`, `Audio`, `Admin`, `Fusion`.
+- `PetMath` — income, weight/modifier rolls, DNA price. Pure, used by server and UI.
+- `PetInfo` — display helpers that work for **any pet record** (species or fusion):
+  name, rarity-like object, tier. Use it instead of `Pets.get(pet.petId)` for owned pets.
+- `FusionGenetics` — pure, deterministic fusion maths (result, cost, duration, look, name).
+- `PetFactory/` — builds pet models. `PetAppearances` (archetype + palette + features per
+  species), `PetArchetypes` (body plans, set anchors), `PetFeatures` (parts attached to
+  anchors), `FeatureCatalog` (feature slots/compatibility, used by fusions),
+  `ModifierEffects` (Shiny/Gold/Rainbow/Aura visuals), `ArchetypeProportions` (default sizes
+  + safe ranges per body plan), `LookCodec` (appearance <-> DataStore-safe "look").
+  A Model named after a pet id in `ReplicatedStorage.PetModels` replaces the voxel version.
+  `PetFactory.build(petId)` for species, `PetFactory.buildPet(record)` for owned pets.
+- `Remotes` — every RemoteFunction/RemoteEvent name is declared here (server creates them).
+- `Util/` — `NumberFormat`, `Signal`, `WeightedRandom`.
+
+### Server (`Main.server.luau`)
+Services are plain modules with optional hooks `init(services)`, `start()`,
+`loadPlayer(player)`, `unloadPlayer(player)`, called in `SERVICE_ORDER`. Services reach each
+other through the `services` registry passed to `init`.
+
+- `DataService` — DataStore profile (`createDefaultData` is the schema; new keys are added
+  by `reconcile`). DataStores drop nil keys, so "empty" optional values use `false`.
+  Never store Vector3/Color3 in data (use arrays / hex strings).
+- `StateService` — sends a batched state snapshot to the client (`markDirty`); extra fields
+  via `registerProvider`. Money-like numbers go through player attributes instead.
+- `EconomyService` (money, collect pad, offline, `trySpend`), `PenService` (pen pets and
+  their models), `IncubatorService`, `DnaService`, `RewardService`, `QuestService`,
+  `EventService`, `LeaderboardService` (stores log10-encoded values), `MonetizationService`,
+  `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`.
+- `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
+  `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
+- `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
+
+### Client (`Main.client.luau` starts modules in order, each has `start()`)
+- `Controllers/StateController` — mirror of the snapshot (`get`, `observe`, `changed`).
+- `Controllers/WorldController` — cosmetic world animation (pets wander/animate, helixes,
+  capsules), hides prompts on other plots.
+- `Controllers/FusionController` — per-player visuals on the shared fusion machine.
+- `UI/UIManager` — one panel open at a time (`createWindow`, `open`, `close`).
+- `UI/Components`, `UI/PanelWidgets`, `UI/Theme` — UI building blocks (chunky style, navy
+  outlines, `adaptiveScale` for mobile). Panels: Hud, SpinPanel, InventoryPanel, IndexPanel,
+  ShopPanel, RewardsPanels, FusionPanel, HatchReveal, Notifications, Tutorial, AdminPanel.
+
+## Key data shapes
+
+```lua
+PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, hatchedAt,
+              fusion = FusionData? }   -- petId == "Fusion" for fused pets
+```
+`data.pets[uid]` holds every owned pet (in pen or inventory). Income of a pet:
+`PetMath.getPetIncome(pet)`; player-wide multipliers are applied in `EconomyService`.
+
+## Fusion system (late game, endless)
+- Hub centre: `Workspace.World.Hub.FusionMachine` (built by `FusionMachineBuilder`, added at
+  runtime to saved maps that lack it; streams as Persistent). The client shows each
+  player's own fusion in it (`FusionController`); the panel is `FusionPanel`.
+- Rules/tuning in `Config/Fusion.luau`; maths in `FusionGenetics` (deterministic, seeded
+  by both uids, so the client preview equals the server result). Only mutations are
+  random (rolled on collect). Tier = max(parent tiers) + 1, forever.
+- Fused pets: `petId = "Fusion"` + `fusion = { name, tier, baseIncome, weightKg, look,
+  parentNames, lineage }`. They store their own look, never their ancestry.
+- Looks combine slot by slot via `FeatureCatalog` (slot limits, archetype limits,
+  `needsFeet`, `hangBelowHead`, `requires`). When adding a PetFeature, register it there.
+- Saved state: `data.fusion = { active = false | { parents, result, cost, startedAt,
+  readyAt }, bestTier }`; parents live inside `active` while fusing.
+- Remotes: `StartFusion`, `CancelFusion`, `ClaimFusion`, event `FusionCompleted`.
+  Admin action `finishFusion` skips the timer.
+
+## Testing tips
+- The place uses StreamingEnabled: client code must not assume distant parts exist.
+- `require` in Studio's Edit command bar caches modules; to test fresh code, clone
+  `ReplicatedStorage.Shared` into ServerStorage and require the clone.
+- Server modules required from an MCP/command script are separate instances from the
+  running game; drive the game through remotes (e.g. `AdminRequest` "run") instead.
+- Injected key/mouse input does not trigger ProximityPrompts or GUI buttons in MCP
+  play-tests; verify those by hand.
+
+## Conventions
+- Professional, readable Luau: typed where useful, `local` helpers, descriptive names,
+  header comment per module explaining its role, `table.freeze` on config/pure modules.
+- Server is authoritative: validate every remote argument (type, ownership, state).
+- Tuning goes in `Config/`, not in gameplay code.
+- Pet models are anchored, non-colliding parts built from anchors so nothing floats.
