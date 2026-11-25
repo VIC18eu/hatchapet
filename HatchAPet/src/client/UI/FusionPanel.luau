@@ -5,7 +5,12 @@
 	             (same shared maths as the server), its income, price and time, then fuse
 	             with a two-step confirm.
 	Fusing view: both parents, the pet being made, a progress bar and countdown, with
-	             Cancel (pets back + partial refund) or Collect when it is ready.
+	             Cancel (pets back + partial refund), Finish now (crystals) or Collect
+	             when it is ready.
+	Locked view: what a slot is and how to unlock it (crystals or Robux).
+
+	A bar on top shows the machine's slots (one per ring of orbs, in the ring's colour):
+	each runs its own fusion, so up to three can run at once.
 ]]
 
 local Players = game:GetService("Players")
@@ -13,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Crystals = require(Shared.Config.Crystals)
 local FusionConfig = require(Shared.Config.Fusion)
 local FusionGenetics = require(Shared.FusionGenetics)
 local Modifiers = require(Shared.Config.Modifiers)
@@ -39,6 +45,8 @@ local CONFIRM_WINDOW_SECONDS = 3
 local TIMER_REFRESH_SECONDS = 0.5
 local MAX_LINEAGE_NAMES = 6
 
+local SLOT_BAR_HEIGHT = 50
+local VIEW_TOP = SLOT_BAR_HEIGHT + 10
 local SLOT_SIZE = Vector2.new(170, 196)
 local RESULT_SIZE = Vector2.new(420, 196)
 local RESULT_X = 432
@@ -48,8 +56,15 @@ local PICK_CELL = Vector2.new(120, 150)
 local FusionPanel = {}
 
 local window
+local slotButtons: { TextButton } = {}
 local pickView: Frame
 local activeView: Frame
+local lockedView: Frame
+local lockedTitle: TextLabel
+local lockedInfo: TextLabel
+local unlockCrystalButton: TextButton
+local unlockRobuxButton: TextButton
+local speedUpButton: TextButton
 local slotsRow: Frame
 local activeRow: Frame
 local fuseButton: TextButton
@@ -61,12 +76,14 @@ local timerLabel: TextLabel
 local actionButton: TextButton
 local noteLabel: TextLabel
 
+local selectedSlot = 1
 local selectedUids: { string } = {}
 local pickCards: { [string]: Frame } = {}
 local pickSignature = ""
 local selectionSignature = ""
 local activeSignature = ""
 local confirmUntil = 0
+local speedUpConfirmUntil = 0
 local isBusy = false
 
 -- Helpers ---------------------------------------------------------------------------------
@@ -75,9 +92,28 @@ local function getState()
 	return StateController.get()
 end
 
-local function getActive()
+local function getSlotFusion(slotIndex: number)
 	local state = getState()
-	return if state and state.fusion and state.fusion.active then state.fusion.active else nil
+	local slots = state and state.fusion and state.fusion.slots
+	local active = slots and slots[slotIndex]
+	return if active then active else nil
+end
+
+local function getActive()
+	return getSlotFusion(selectedSlot)
+end
+
+local function getUnlockedSlots(): number
+	local state = getState()
+	return state and state.fusion and state.fusion.unlockedSlots or 1
+end
+
+local function isSlotUnlocked(slotIndex: number): boolean
+	return slotIndex <= getUnlockedSlots()
+end
+
+local function getSlotColor(slotIndex: number): Color3
+	return Crystals.FUSION_SLOTS[slotIndex].color
 end
 
 local function getSelectedPets(state): (any?, any?)
@@ -152,6 +188,8 @@ local function invoke(remoteName: string, ...: any)
 			Notifications.toast("Something went wrong, try again!", "error")
 		elseif isAccepted and remoteName == "StartFusion" then
 			table.clear(selectedUids)
+			FusionPanel.refresh()
+		elseif isAccepted then
 			FusionPanel.refresh()
 		end
 	end)
@@ -401,13 +439,13 @@ local function onFuseClicked()
 		return
 	end
 	confirmUntil = 0
-	invoke("StartFusion", petA.uid, petB.uid)
+	invoke("StartFusion", petA.uid, petB.uid, selectedSlot)
 end
 
 -- Fusing view ---------------------------------------------------------------------------------
 
 local function renderActive(active)
-	local signature = `{active.startedAt}:{active.readyAt}`
+	local signature = `{selectedSlot}:{active.startedAt}:{active.readyAt}`
 	if signature == activeSignature then
 		return
 	end
@@ -431,7 +469,8 @@ local function refreshActiveTimer()
 	local progress = math.clamp((now - active.startedAt) / total, 0, 1)
 	local isReady = now >= active.readyAt
 	progressFill.Size = UDim2.fromScale(progress, 1)
-	progressFill.BackgroundColor3 = if isReady then Theme.GREEN else Theme.FUSION
+	progressFill.BackgroundColor3 = if isReady then Theme.GREEN else getSlotColor(selectedSlot)
+	speedUpButton.Visible = not isReady
 
 	if isReady then
 		timerLabel.Text = "✅ Your fusion is READY!"
@@ -439,6 +478,11 @@ local function refreshActiveTimer()
 		Components.setButtonColor(actionButton, Theme.GREEN)
 		noteLabel.Text = "Collect it to meet your new pet!"
 	else
+		local price = Crystals.getSpeedUpCost(active.readyAt - now)
+		local isConfirmingSpeedUp = os.clock() < speedUpConfirmUntil
+		local canAffordSpeedUp = StateController.getCrystals() >= price
+		Components.setButtonText(speedUpButton, if isConfirmingSpeedUp then `SURE? {Crystals.format(price)}` else `⚡ FINISH NOW  {Crystals.format(price)}`)
+		Components.setButtonColor(speedUpButton, if isConfirmingSpeedUp then Theme.ORANGE elseif canAffordSpeedUp then Theme.darken(Theme.CRYSTAL, 0.2) else Theme.PURPLE)
 		local refund = math.floor((active.cost or 0) * FusionConfig.CANCEL_REFUND_RATE)
 		local isConfirming = os.clock() < confirmUntil
 		timerLabel.Text = `⏳ {NumberFormat.duration(active.readyAt - now)} left  ({math.floor(progress * 100)}%)`
@@ -454,7 +498,7 @@ local function onActionClicked()
 		return
 	end
 	if workspace:GetServerTimeNow() >= active.readyAt then
-		invoke("ClaimFusion")
+		invoke("ClaimFusion", selectedSlot)
 		return
 	end
 	if os.clock() >= confirmUntil then
@@ -463,7 +507,138 @@ local function onActionClicked()
 		return
 	end
 	confirmUntil = 0
-	invoke("CancelFusion")
+	invoke("CancelFusion", selectedSlot)
+end
+
+local function onSpeedUpClicked()
+	local active = getActive()
+	if not active then
+		return
+	end
+	local price = Crystals.getSpeedUpCost(active.readyAt - workspace:GetServerTimeNow())
+	local balance = StateController.getCrystals()
+	if balance < price then
+		ShopPanel.openCrystals(price - balance)
+		return
+	end
+	if os.clock() >= speedUpConfirmUntil then
+		speedUpConfirmUntil = os.clock() + CONFIRM_WINDOW_SECONDS
+		refreshActiveTimer()
+		return
+	end
+	speedUpConfirmUntil = 0
+	invoke("SpeedUpFusion", selectedSlot)
+end
+
+-- Slots -----------------------------------------------------------------------------------------
+
+local function getSlotLabel(slotIndex: number): (string, boolean)
+	if not isSlotUnlocked(slotIndex) then
+		return `🔒 SLOT {slotIndex}`, false
+	end
+	local active = getSlotFusion(slotIndex)
+	if not active then
+		return `SLOT {slotIndex} · FREE`, false
+	end
+	local remaining = active.readyAt - workspace:GetServerTimeNow()
+	if remaining <= 0 then
+		return `SLOT {slotIndex} · READY!`, true
+	end
+	return `SLOT {slotIndex} · {NumberFormat.duration(remaining)}`, false
+end
+
+local function refreshSlotBar()
+	for slotIndex, button in slotButtons do
+		local text, isReady = getSlotLabel(slotIndex)
+		Components.setButtonText(button, text)
+		local color = if isReady then Theme.GREEN else getSlotColor(slotIndex)
+		Components.setButtonColor(button, if slotIndex == selectedSlot then color else Theme.darken(color, 0.45))
+		local stroke = button:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Color = if slotIndex == selectedSlot then Theme.YELLOW else Theme.OUTLINE
+			stroke.Thickness = if slotIndex == selectedSlot then 5 else 3
+		end
+	end
+end
+
+local function selectSlot(slotIndex: number)
+	if selectedSlot ~= slotIndex then
+		selectedSlot = slotIndex
+		confirmUntil, speedUpConfirmUntil = 0, 0
+		activeSignature, selectionSignature = "", ""
+	end
+	FusionPanel.refresh()
+end
+
+-- First ready slot, else the first free one, else the one that finishes soonest.
+local function pickDefaultSlot(): number
+	local now = workspace:GetServerTimeNow()
+	for slotIndex = 1, getUnlockedSlots() do
+		local active = getSlotFusion(slotIndex)
+		if active and active.readyAt <= now then
+			return slotIndex
+		end
+	end
+	local soonest, soonestIndex = math.huge, 1
+	for slotIndex = 1, getUnlockedSlots() do
+		local active = getSlotFusion(slotIndex)
+		if not active then
+			return slotIndex
+		elseif active.readyAt < soonest then
+			soonest, soonestIndex = active.readyAt, slotIndex
+		end
+	end
+	return soonestIndex
+end
+
+local function refreshLockedView()
+	local slot = Crystals.FUSION_SLOTS[selectedSlot]
+	local nextSlot = getUnlockedSlots() + 1
+	lockedTitle.Text = `<font color="#{slot.color:ToHex()}">FUSION SLOT {selectedSlot}</font>`
+	if selectedSlot ~= nextSlot then
+		lockedInfo.Text = `Unlock fusion slot {nextSlot} first!`
+		unlockCrystalButton.Visible = false
+		unlockRobuxButton.Visible = false
+		return
+	end
+	lockedInfo.Text = `Run <b>{selectedSlot} fusions at the same time</b>, forever!\nThe machine gets a new {string.lower(slot.colorName)} ring of orbs for it.`
+	unlockCrystalButton.Visible = true
+	unlockRobuxButton.Visible = slot.productKey ~= nil
+	local price = slot.crystalPrice or 0
+	local canAfford = StateController.getCrystals() >= price
+	local isConfirming = os.clock() < confirmUntil
+	Components.setButtonText(
+		unlockCrystalButton,
+		if isConfirming then `SURE? {Crystals.format(price)}` elseif canAfford then `UNLOCK  {Crystals.format(price)}` else `GET 💎  (need {price})`
+	)
+	Components.setButtonColor(unlockCrystalButton, if isConfirming then Theme.ORANGE elseif canAfford then Theme.darken(Theme.CRYSTAL, 0.2) else Theme.PURPLE)
+	if slot.productKey then
+		Components.setButtonText(unlockRobuxButton, `UNLOCK  {ShopPanel.getRobuxPriceText(slot.productKey)}`)
+	end
+end
+
+local function onUnlockWithCrystals()
+	local slot = Crystals.FUSION_SLOTS[selectedSlot]
+	local price = slot.crystalPrice or 0
+	local balance = StateController.getCrystals()
+	if balance < price then
+		ShopPanel.openCrystals(price - balance)
+		return
+	end
+	if os.clock() >= confirmUntil then
+		confirmUntil = os.clock() + CONFIRM_WINDOW_SECONDS
+		refreshLockedView()
+		return
+	end
+	confirmUntil = 0
+	invoke("UnlockFusionSlot", selectedSlot)
+end
+
+local function onUnlockWithRobux()
+	local slot = Crystals.FUSION_SLOTS[selectedSlot]
+	if slot.productKey then
+		Remotes.getEvent("PromptProduct"):FireServer(slot.productKey)
+	end
 end
 
 -- Panel ---------------------------------------------------------------------------------------
@@ -476,9 +651,16 @@ function FusionPanel.refresh()
 	if not state then
 		return
 	end
+	refreshSlotBar()
+	local isLocked = not isSlotUnlocked(selectedSlot)
 	local active = getActive()
-	pickView.Visible = active == nil
-	activeView.Visible = active ~= nil
+	lockedView.Visible = isLocked
+	pickView.Visible = not isLocked and active == nil
+	activeView.Visible = not isLocked and active ~= nil
+	if isLocked then
+		refreshLockedView()
+		return
+	end
 	if active then
 		selectionSignature = ""
 		renderActive(active)
@@ -499,8 +681,71 @@ function FusionPanel.refresh()
 	refreshFuseButton(state)
 end
 
+local function createView(content: Frame, name: string): Frame
+	return Components.create("Frame", {
+		Name = name,
+		Size = UDim2.new(1, 0, 1, -VIEW_TOP),
+		Position = UDim2.fromOffset(0, VIEW_TOP),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = content,
+	})
+end
+
+local function buildSlotBar(content: Frame)
+	local slotCount = #Crystals.FUSION_SLOTS
+	local bar = Components.create("Frame", { Name = "Slots", Size = UDim2.new(1, 0, 0, SLOT_BAR_HEIGHT), BackgroundTransparency = 1, Parent = content }, {
+		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	for slotIndex = 1, slotCount do
+		slotButtons[slotIndex] = Components.button({
+			text = `SLOT {slotIndex}`,
+			color = getSlotColor(slotIndex),
+			size = UDim2.new(1 / slotCount, -10 * (slotCount - 1) / slotCount, 1, 0),
+			layoutOrder = slotIndex,
+			parent = bar,
+			onClick = function()
+				selectSlot(slotIndex)
+			end,
+		})
+	end
+end
+
+local function buildLockedView(content: Frame)
+	lockedView = createView(content, "Locked")
+	local card = PanelWidgets.card(lockedView, { color = Theme.OUTLINE, size = UDim2.new(1, 0, 0, 300) })
+	Components.label({ Text = "🔒🧪", Size = UDim2.fromOffset(150, 90), Position = UDim2.new(0.5, 0, 0, 14), AnchorPoint = Vector2.new(0.5, 0), Parent = card })
+	lockedTitle = Components.label({ Text = "", Size = UDim2.new(1, -40, 0, 44), Position = UDim2.new(0.5, 0, 0, 108), AnchorPoint = Vector2.new(0.5, 0), Parent = card })
+	lockedInfo = Components.label({ Text = "", Size = UDim2.new(1, -60, 0, 56), Position = UDim2.new(0.5, 0, 0, 156), AnchorPoint = Vector2.new(0.5, 0), TextWrapped = true, Parent = card })
+	unlockCrystalButton = Components.button({
+		text = "",
+		color = Theme.CRYSTAL,
+		size = UDim2.fromOffset(300, 62),
+		position = UDim2.new(0.5, -10, 0, 224),
+		anchorPoint = Vector2.new(1, 0),
+		parent = card,
+		onClick = onUnlockWithCrystals,
+	})
+	unlockRobuxButton = Components.button({
+		text = "",
+		color = Theme.GREEN,
+		size = UDim2.fromOffset(300, 62),
+		position = UDim2.new(0.5, 10, 0, 224),
+		parent = card,
+		onClick = onUnlockWithRobux,
+	})
+	Components.label({
+		Text = "💡 Crystals come from daily & weekly quests, achievements and gifts - or the shop.",
+		Size = UDim2.new(1, -40, 0, 26),
+		Position = UDim2.new(0.5, 0, 0, 312),
+		AnchorPoint = Vector2.new(0.5, 0),
+		TextColor3 = Theme.TEXT_DARK,
+		Parent = lockedView,
+	})
+end
+
 local function buildPickView(content: Frame)
-	pickView = Components.create("Frame", { Name = "Pick", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = content })
+	pickView = createView(content, "Pick")
 	slotsRow = Components.create("Frame", { Name = "Slots", Size = UDim2.new(1, 0, 0, SLOT_SIZE.Y), BackgroundTransparency = 1, Parent = pickView })
 
 	fuseButton = Components.button({
@@ -534,7 +779,7 @@ local function buildPickView(content: Frame)
 end
 
 local function buildActiveView(content: Frame)
-	activeView = Components.create("Frame", { Name = "Fusing", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, Parent = content })
+	activeView = createView(content, "Fusing")
 	activeRow = Components.create("Frame", { Name = "Row", Size = UDim2.new(1, 0, 0, SLOT_SIZE.Y), BackgroundTransparency = 1, Parent = activeView })
 	progressFill = PanelWidgets.progressBar(activeView, {
 		size = UDim2.new(1, 0, 0, 30),
@@ -546,11 +791,19 @@ local function buildActiveView(content: Frame)
 	actionButton = Components.button({
 		text = "CANCEL",
 		color = Theme.RED,
-		size = UDim2.fromOffset(320, 66),
-		position = UDim2.new(0.5, 0, 0, SLOT_SIZE.Y + 100),
-		anchorPoint = Vector2.new(0.5, 0),
+		size = UDim2.fromOffset(300, 66),
+		position = UDim2.new(0.5, -10, 0, SLOT_SIZE.Y + 100),
+		anchorPoint = Vector2.new(1, 0),
 		parent = activeView,
 		onClick = onActionClicked,
+	})
+	speedUpButton = Components.button({
+		text = "",
+		color = Theme.CRYSTAL,
+		size = UDim2.fromOffset(300, 66),
+		position = UDim2.new(0.5, 10, 0, SLOT_SIZE.Y + 100),
+		parent = activeView,
+		onClick = onSpeedUpClicked,
 	})
 	noteLabel = Components.label({ Text = "", Size = UDim2.new(1, -40, 0, 24), Position = UDim2.new(0.5, 0, 0, SLOT_SIZE.Y + 178), AnchorPoint = Vector2.new(0.5, 0), TextColor3 = Theme.TEXT_DARK, Parent = activeView })
 end
@@ -567,13 +820,16 @@ local function closeWhenFarFromMachine()
 end
 
 function FusionPanel.start()
-	window = UIManager.createWindow({ name = PANEL_NAME, title = "FUSION MACHINE", icon = "Fusion", color = Theme.FUSION, size = Vector2.new(880, 580) })
+	window = UIManager.createWindow({ name = PANEL_NAME, title = "FUSION MACHINE", icon = "Fusion", color = Theme.FUSION, size = Vector2.new(880, 640) })
+	buildSlotBar(window.content)
 	buildPickView(window.content)
 	buildActiveView(window.content)
+	buildLockedView(window.content)
 
 	window.opened:connect(function()
 		pickSignature, selectionSignature, activeSignature = "", "", ""
-		confirmUntil = 0
+		confirmUntil, speedUpConfirmUntil = 0, 0
+		selectedSlot = pickDefaultSlot()
 		FusionPanel.refresh()
 	end)
 	FusionController.promptTriggered:connect(function()
@@ -582,8 +838,8 @@ function FusionPanel.start()
 	StateController.changed:connect(FusionPanel.refresh)
 	StateController.moneyChanged:connect(function()
 		local state = getState()
-		if state and UIManager.isOpen(PANEL_NAME) and not getActive() then
-			refreshFuseButton(state)
+		if state and UIManager.isOpen(PANEL_NAME) then
+			FusionPanel.refresh()
 		end
 	end)
 
@@ -598,7 +854,10 @@ function FusionPanel.start()
 		end
 		elapsed = 0
 		local state = getState()
-		if getActive() then
+		refreshSlotBar()
+		if not isSlotUnlocked(selectedSlot) then
+			refreshLockedView()
+		elseif getActive() then
 			refreshActiveTimer()
 		elseif state then
 			refreshFuseButton(state)

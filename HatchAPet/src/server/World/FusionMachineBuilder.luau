@@ -84,7 +84,8 @@ local function buildChamber(model: Model, origin: CFrame)
 	WorldParts.part({ name = "Antenna", size = Vector3.new(0.5, 3, 0.5), cframe = origin * CFrame.new(0, tubeTop + 3.1, 0), color = STEEL, material = Enum.Material.Metal, parent = model })
 	WorldParts.part({ name = "AntennaTip", size = Vector3.new(1.3, 1.3, 1.3), cframe = origin * CFrame.new(0, tubeTop + 5.1, 0), color = CYAN, material = Enum.Material.Neon, shape = Enum.PartType.Ball, canCollide = false, parent = model })
 
-	-- Orbiting beads around the glass; the client spins each ring.
+	-- Orbiting orbs around the glass, one ring per fusion slot; the client spins and
+	-- colours each ring (see FusionController).
 	for ringIndex, height in { PEDESTAL_TOP + 1.8, tubeCenterY, tubeTop - 1.8 } do
 		local ring = WorldParts.model(`Ring{ringIndex}`, model)
 		ring:SetAttribute("SpinSpeed", if ringIndex == 2 then -1.4 else 1)
@@ -97,6 +98,7 @@ local function buildChamber(model: Model, origin: CFrame)
 				cframe = origin * CFrame.new(position),
 				color = if ringIndex == 2 then MAGENTA else CYAN,
 				material = Enum.Material.Neon,
+				shape = Enum.PartType.Ball,
 				canCollide = false,
 				canQuery = false,
 				castShadow = false,

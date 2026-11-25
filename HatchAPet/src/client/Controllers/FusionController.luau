@@ -1,14 +1,20 @@
 --[[
 	Client-side life of the shared Fusion Machine in the hub (purely cosmetic).
 
-	Everyone sees the same machine, but each player sees their own fusion in it:
-	  - idle:    empty pods, calm cyan core
-	  - fusing:  their two pets turning in the pods, a hologram of the result in the
-	             glass chamber, magenta core pulsing, rings spinning fast
-	  - ready:   the finished pet in the chamber, green core
-	A status billboard above the machine shows the same, with a countdown.
+	Everyone sees the same machine, but each player sees their own fusions in it. The
+	machine has one ring of orbs per fusion slot (slot 1 = the middle ring, slot 2 the
+	bottom one, slot 3 the top one, see SLOT_FOR_RING), each in its slot's colour (Config.Crystals.FUSION_SLOTS), so from the outside you can tell which
+	fusions are running:
+	  - locked slot:  its ring is hidden (unlocking a slot adds a ring of orbs)
+	  - free slot:    dim grey orbs turning slowly
+	  - fusing:       orbs in the slot colour, spinning fast
+	  - ready:        orbs in the slot colour, blinking
+	The pods and the glass chamber show one fusion at a time, cycling through the busy
+	slots: its two pets in the pods and a hologram of the result in the slot's colour
+	(or the finished pet once it is ready). A status billboard lists every fusion.
 
-	Models built here are local copies (never replicated) in workspace.FusionMachineLocal.
+	Models built here are local copies (never replicated) in workspace.FusionMachineLocal;
+	ring colours are changed locally too.
 ]]
 
 local Players = game:GetService("Players")
@@ -17,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Crystals = require(Shared.Config.Crystals)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetFactory = require(Shared.PetFactory)
 local PetInfo = require(Shared.PetInfo)
@@ -35,20 +42,29 @@ local POD_MODEL_SIZE = 4.2
 local RESULT_MODEL_SIZE = 6.2
 local POD_SPIN_SPEED = 0.8
 local RESULT_SPIN_SPEED = 0.5
-local RING_SPEED_IDLE = 0.6
-local RING_SPEED_FUSING = 2.6
+local RING_SPEEDS = { Locked = 0, Idle = 0.4, Fusing = 2.6, Ready = 1.2 }
 local STATUS_REFRESH_SECONDS = 0.5
+-- How long the pods and chamber show one fusion before moving to the next busy slot.
+local FOCUS_CYCLE_SECONDS = 6
+local READY_BLINK_SPEED = 6
+-- Orbs of a busy slot are drawn bigger so its colour reads from far away.
+local BUSY_ORB_SCALE = 1.5
+-- Ring model number (bottom to top) -> fusion slot. The free slot gets the middle ring,
+-- around the core; unlocking slots adds the rings below and above it.
+local SLOT_FOR_RING = { [1] = 2, [2] = 1, [3] = 3 }
 
 local IDLE_COLOR = Color3.fromRGB(70, 235, 255)
-local FUSING_COLOR = Color3.fromRGB(255, 60, 220)
 local READY_COLOR = Color3.fromRGB(90, 255, 110)
+local FREE_ORB_COLOR = Color3.fromRGB(120, 125, 160)
 
-type MachineState = "Idle" | "Fusing" | "Ready"
+type SlotState = "Locked" | "Idle" | "Fusing" | "Ready"
 
 type RingSpin = {
+	slotIndex: number,
 	center: CFrame,
-	speed: number,
-	beads: { { part: BasePart, offset: CFrame } },
+	direction: number,
+	angle: number,
+	beads: { { part: BasePart, offset: CFrame, size: Vector3 } },
 }
 
 type Showcase = { model: Model, base: CFrame, speed: number }
@@ -65,21 +81,49 @@ local coreBaseSize = Vector3.one
 local rings: { RingSpin } = {}
 local showcases: { Showcase } = {}
 local statusLabel: TextLabel? = nil
-local machineState: MachineState = "Idle"
+local slotStates: { SlotState } = {}
+local focusedSlot: number? = nil
 local renderedSignature = ""
-local ringAngle = 0
 
-local function getActiveFusion()
-	local state = StateController.get()
-	local fusion = state and state.fusion
-	return if fusion and fusion.active then fusion.active else nil
+local function getSlotColor(slotIndex: number): Color3
+	local slot = Crystals.FUSION_SLOTS[slotIndex]
+	return if slot then slot.color else IDLE_COLOR
 end
 
-local function computeState(active): MachineState
+local function getFusionState()
+	local state = StateController.get()
+	return state and state.fusion
+end
+
+local function getSlotFusion(slotIndex: number)
+	local fusion = getFusionState()
+	local active = fusion and fusion.slots and fusion.slots[slotIndex]
+	return if active then active else nil
+end
+
+local function computeSlotState(fusion, slotIndex: number): SlotState
+	if not fusion or slotIndex > (fusion.unlockedSlots or 1) then
+		return "Locked"
+	end
+	local active = fusion.slots and fusion.slots[slotIndex]
 	if not active then
 		return "Idle"
 	end
 	return if workspace:GetServerTimeNow() >= active.readyAt then "Ready" else "Fusing"
+end
+
+-- The busy slot the pods and chamber show right now (cycles through them).
+local function pickFocusedSlot(): number?
+	local busy = {}
+	for index, slotState in slotStates do
+		if slotState == "Fusing" or slotState == "Ready" then
+			table.insert(busy, index)
+		end
+	end
+	if #busy == 0 then
+		return nil
+	end
+	return busy[math.floor(os.clock() / FOCUS_CYCLE_SECONDS) % #busy + 1]
 end
 
 local function getAnchor(name: string): BasePart?
@@ -149,49 +193,86 @@ local function asPetRecord(result)
 	}
 end
 
-local function renderShowcases(active, state: MachineState)
+local function renderShowcases()
 	clearShowcases()
-	if not active then
+	local active = focusedSlot and getSlotFusion(focusedSlot)
+	if not focusedSlot or not active then
 		return
 	end
 	local result = asPetRecord(active.result)
-	if state == "Fusing" then
+	if slotStates[focusedSlot] == "Fusing" then
 		showPet(active.parents[1], "PodAAnchor", POD_MODEL_SIZE, POD_SPIN_SPEED, nil)
 		showPet(active.parents[2], "PodBAnchor", POD_MODEL_SIZE, -POD_SPIN_SPEED, nil)
-		showPet(result, "ResultAnchor", RESULT_MODEL_SIZE, RESULT_SPIN_SPEED, PetInfo.getRarity(result).color)
+		showPet(result, "ResultAnchor", RESULT_MODEL_SIZE, RESULT_SPIN_SPEED, getSlotColor(focusedSlot))
 	else
 		showPet(result, "ResultAnchor", RESULT_MODEL_SIZE, RESULT_SPIN_SPEED, nil)
 	end
 end
 
+-- Rings ------------------------------------------------------------------------------------
+
+local function isBusy(slotState: SlotState): boolean
+	return slotState == "Fusing" or slotState == "Ready"
+end
+
+local function paintRing(ring: RingSpin)
+	local slotState = slotStates[ring.slotIndex] or "Locked"
+	local color = if slotState == "Idle" then FREE_ORB_COLOR else getSlotColor(ring.slotIndex)
+	for _, bead in ring.beads do
+		bead.part.Transparency = if slotState == "Locked" then 1 else 0
+		bead.part.Color = color
+		bead.part.Size = bead.size * (if isBusy(slotState) then BUSY_ORB_SCALE else 1)
+	end
+end
+
 -- Status ----------------------------------------------------------------------------------
 
-local function getStatusText(active, state: MachineState): string
-	if state == "Idle" then
+local function getStatusText(): string
+	local lines = {}
+	local now = workspace:GetServerTimeNow()
+	for index, slotState in slotStates do
+		local active = getSlotFusion(index)
+		if active and (slotState == "Fusing" or slotState == "Ready") then
+			local name = if active.result and active.result.fusion then active.result.fusion.name else "Fusion"
+			local dot = `<font color="#{getSlotColor(index):ToHex()}">●</font>`
+			if slotState == "Ready" then
+				table.insert(lines, `{dot} {name} <font color="#{READY_COLOR:ToHex()}">READY!</font>`)
+			else
+				table.insert(lines, `{dot} {name} {NumberFormat.duration(active.readyAt - now)}`)
+			end
+		end
+	end
+	if #lines == 0 then
 		return `<font color="#{IDLE_COLOR:ToHex()}">Fuse two pets into a new one!</font>`
 	end
-	local name = if active.result and active.result.fusion then active.result.fusion.name else "Fusion"
-	if state == "Ready" then
-		return `<font color="#{READY_COLOR:ToHex()}">✅ {name} is READY!</font>`
-	end
-	local remaining = active.readyAt - workspace:GetServerTimeNow()
-	return `🧬 Fusing {name}\n<font color="#{FUSING_COLOR:ToHex()}">{NumberFormat.duration(remaining)}</font>`
+	return table.concat(lines, "\n")
 end
 
 local function refreshStatus()
 	if not machine then
 		return
 	end
-	local active = getActiveFusion()
-	local state = computeState(active)
-	local signature = if active then `{active.startedAt}:{active.readyAt}:{state}` else "Idle"
+	local fusion = getFusionState()
+	local signatureParts = {}
+	for index = 1, #Crystals.FUSION_SLOTS do
+		local slotState = computeSlotState(fusion, index)
+		slotStates[index] = slotState
+		local active = getSlotFusion(index)
+		table.insert(signatureParts, `{slotState}:{if active then active.startedAt else 0}`)
+	end
+	focusedSlot = pickFocusedSlot()
+	table.insert(signatureParts, `focus{focusedSlot or 0}`)
+
+	local signature = table.concat(signatureParts, "|")
 	if signature ~= renderedSignature then
 		renderedSignature = signature
-		machineState = state
-		renderShowcases(active, state)
+		renderShowcases()
+		for _, ring in rings do
+			paintRing(ring)
+		end
 	end
 	if statusLabel then
-		statusLabel.Text = getStatusText(active, state)
+		statusLabel.Text = getStatusText()
 	end
 end
 
@@ -202,7 +283,9 @@ local function createStatusBillboard()
 	end
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "FusionStatus"
-	billboard.Size = UDim2.fromScale(16, 4)
+	billboard.Size = UDim2.fromScale(16, 4.2)
+	-- Grows downwards so up to three lines never cover the machine's title.
+	billboard.StudsOffset = Vector3.new(0, -1.2, 0)
 	billboard.LightInfluence = 0
 	billboard.MaxDistance = 220
 	billboard.Adornee = anchor
@@ -229,22 +312,46 @@ end
 
 local function collectRings()
 	local coreCenter = if core then core.Position else Vector3.zero
-	for _, ring in (machine :: Model):GetChildren() do
-		if ring:IsA("Model") and string.match(ring.Name, "^Ring%d+$") then
-			local beads = ring:GetChildren()
-			local firstBead = beads[1]
-			if firstBead and firstBead:IsA("BasePart") then
-				local spin: RingSpin = {
-					center = CFrame.new(coreCenter.X, firstBead.Position.Y, coreCenter.Z),
-					speed = ring:GetAttribute("SpinSpeed") or 1,
-					beads = {},
-				}
-				for _, bead in beads do
-					if bead:IsA("BasePart") then
-						table.insert(spin.beads, { part = bead, offset = spin.center:ToObjectSpace(bead.CFrame) })
+	for _, ringModel in (machine :: Model):GetChildren() do
+		local ringNumber = ringModel:IsA("Model") and tonumber(string.match(ringModel.Name, "^Ring(%d+)$"))
+		local slotIndex = ringNumber and SLOT_FOR_RING[ringNumber]
+		local beads = if slotIndex then ringModel:GetChildren() else {}
+		local firstBead = beads[1]
+		if slotIndex and firstBead and firstBead:IsA("BasePart") then
+			local spin: RingSpin = {
+				slotIndex = slotIndex,
+				center = CFrame.new(coreCenter.X, firstBead.Position.Y, coreCenter.Z),
+				direction = math.sign(ringModel:GetAttribute("SpinSpeed") or 1),
+				angle = 0,
+				beads = {},
+			}
+			for _, bead in beads do
+				if bead:IsA("BasePart") then
+					-- Older saved maps have cube beads; the machine's orbs are round.
+					if bead:IsA("Part") then
+						bead.Shape = Enum.PartType.Ball
 					end
+					table.insert(spin.beads, { part = bead, offset = spin.center:ToObjectSpace(bead.CFrame), size = bead.Size })
 				end
-				table.insert(rings, spin)
+			end
+			table.insert(rings, spin)
+		end
+	end
+end
+
+local function animateRings(deltaTime: number, now: number)
+	for _, ring in rings do
+		local slotState = slotStates[ring.slotIndex] or "Locked"
+		if slotState ~= "Locked" then
+			ring.angle += deltaTime * RING_SPEEDS[slotState] * ring.direction
+			local rotated = ring.center * CFrame.Angles(0, ring.angle, 0)
+			local blink = if slotState == "Ready" then (math.sin(now * READY_BLINK_SPEED) + 1) / 2 else 0
+			for _, bead in ring.beads do
+				bead.part.CFrame = rotated * bead.offset
+				if slotState == "Ready" then
+					bead.part.Transparency = blink * 0.7
+					bead.part.Size = bead.size * BUSY_ORB_SCALE * (1 + (1 - blink) * 0.35)
+				end
 			end
 		end
 	end
@@ -259,21 +366,15 @@ local function animate(deltaTime: number)
 		return
 	end
 	local now = os.clock()
-	local isFusing = machineState == "Fusing"
+	animateRings(deltaTime, now)
 
-	ringAngle += deltaTime * (if isFusing then RING_SPEED_FUSING else RING_SPEED_IDLE)
-	for _, ring in rings do
-		local rotated = ring.center * CFrame.Angles(0, ringAngle * ring.speed, 0)
-		for _, bead in ring.beads do
-			bead.part.CFrame = rotated * bead.offset
-		end
-	end
-
-	local color = if machineState == "Ready" then READY_COLOR elseif isFusing then FUSING_COLOR else IDLE_COLOR
+	local focusState = if focusedSlot then slotStates[focusedSlot] else "Idle"
+	local isFusing = focusState == "Fusing"
+	local color = if focusedSlot then getSlotColor(focusedSlot) else IDLE_COLOR
 	local pulse = if isFusing then 1 + math.sin(now * 5) * 0.18 else 1 + math.sin(now * 1.5) * 0.05
 	core.Color = color
 	-- The finished pet sits where the core is; hide the core so it never covers the pet.
-	core.Transparency = if machineState == "Ready" then 1 elseif isFusing then 0.35 else 0
+	core.Transparency = if focusState == "Ready" then 1 elseif isFusing then 0.35 else 0
 	core.Size = coreBaseSize * pulse
 	if coreLight then
 		coreLight.Color = color
@@ -343,6 +444,11 @@ end
 -- Position of the machine (for closing the Fusion panel when walking away).
 function FusionController.getMachinePosition(): Vector3?
 	return if core then core.Position else nil
+end
+
+-- Colour of a fusion slot (its ring on the machine), shared by the panel and the HUD.
+function FusionController.getSlotColor(slotIndex: number): Color3
+	return getSlotColor(slotIndex)
 end
 
 return FusionController
