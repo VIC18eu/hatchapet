@@ -6,6 +6,8 @@ local Components = require(script.Parent.Components)
 local Theme = require(script.Parent.Theme)
 
 local TAB_HEIGHT = 44
+local TAB_MAX_WIDTH = 150
+local TAB_GAP = 8
 
 local PanelWidgets = {}
 
@@ -22,7 +24,7 @@ function PanelWidgets.tabs(parent: GuiObject, tabs: { TabDefinition }, onSelect:
 		BackgroundTransparency = 1,
 		Parent = parent,
 	}, {
-		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, TAB_GAP), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 
 	local buttons: { [string]: TextButton } = {}
@@ -34,18 +36,22 @@ function PanelWidgets.tabs(parent: GuiObject, tabs: { TabDefinition }, onSelect:
 		onSelect(key)
 	end
 
+	-- Tabs share the row evenly (so many tabs still fit), up to TAB_MAX_WIDTH each.
+	local gapShare = TAB_GAP * (#tabs - 1) / #tabs
 	for order, tab in tabs do
 		colorsByKey[tab.key] = tab.color
-		buttons[tab.key] = Components.button({
+		local button = Components.button({
 			text = tab.text,
 			color = Theme.GREY,
-			size = UDim2.fromOffset(150, TAB_HEIGHT),
+			size = UDim2.new(1 / #tabs, -gapShare, 0, TAB_HEIGHT),
 			layoutOrder = order,
 			parent = row,
 			onClick = function()
 				selectTab(tab.key)
 			end,
 		})
+		Components.create("UISizeConstraint", { MaxSize = Vector2.new(TAB_MAX_WIDTH, TAB_HEIGHT), Parent = button })
+		buttons[tab.key] = button
 	end
 	return selectTab
 end
