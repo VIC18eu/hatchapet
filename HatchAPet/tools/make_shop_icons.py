@@ -35,6 +35,14 @@ ICONS = {
     "MoneyLarge": ("🏦", "6H", (40, 200, 120)),
     "MoneyMedium": ("💰", "2H", (60, 190, 80)),
     "MoneySmall": ("💵", "30M", (90, 200, 90)),
+    "FusionSlot2": ("🧪", "SLOT 2", (60, 200, 255)),
+    "FusionSlot3": ("🧪", "SLOT 3", (255, 190, 40)),
+    "CrystalMine": ("⛏", "MINE", (70, 120, 255)),
+    "CrystalsMega": ("💎", "2800", (150, 90, 255)),
+    "CrystalsHuge": ("💎", "1200", (110, 110, 255)),
+    "CrystalsLarge": ("💎", "450", (60, 150, 255)),
+    "CrystalsMedium": ("💎", "200", (40, 190, 240)),
+    "CrystalsSmall": ("💎", "80", (60, 220, 230)),
 }
 
 
