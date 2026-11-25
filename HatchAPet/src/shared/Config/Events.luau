@@ -12,6 +12,8 @@ export type ServerEvent = {
 	luckBonus: number,
 	incomeMultiplier: number,
 	modifierChanceMultiplier: number,
+	-- Incubators count down this many times faster while the event runs.
+	hatchSpeedMultiplier: number,
 }
 
 local MINUTE = 60
@@ -26,6 +28,7 @@ local EVENT_LIST: { ServerEvent } = {
 		luckBonus = 0.5,
 		incomeMultiplier = 1,
 		modifierChanceMultiplier = 1,
+		hatchSpeedMultiplier = 1,
 	},
 	{
 		id = "GoldenRush",
@@ -36,6 +39,7 @@ local EVENT_LIST: { ServerEvent } = {
 		luckBonus = 0,
 		incomeMultiplier = 1,
 		modifierChanceMultiplier = 5,
+		hatchSpeedMultiplier = 1,
 	},
 	{
 		id = "MoneyRain",
@@ -46,6 +50,18 @@ local EVENT_LIST: { ServerEvent } = {
 		luckBonus = 0,
 		incomeMultiplier = 2,
 		modifierChanceMultiplier = 1,
+		hatchSpeedMultiplier = 1,
+	},
+	{
+		id = "HatchRush",
+		displayName = "HATCH RUSH",
+		description = "Incubators hatch 2x faster!",
+		durationSeconds = 10 * MINUTE,
+		color = Color3.fromRGB(255, 130, 40),
+		luckBonus = 0,
+		incomeMultiplier = 1,
+		modifierChanceMultiplier = 1,
+		hatchSpeedMultiplier = 2,
 	},
 }
 

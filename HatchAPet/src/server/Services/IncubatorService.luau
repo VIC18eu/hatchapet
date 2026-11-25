@@ -12,6 +12,10 @@
 	The owner's prompt on an incubating DNA opens the speed-up dialog on their client
 	("OpenSpeedUp"): finish now with crystals (price follows the time left) or Robux.
 
+	While a server event speeds up hatching (Hatch Rush), every incubating DNA of the
+	players in this server has its readyAt pulled in each second, so incubators run
+	that many times faster (offline time is unaffected).
+
 	data.unlockedIncubators["N"] = true
 	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy? }   (unix seconds, UserId)
 ]]
@@ -295,6 +299,20 @@ local function help(plot, handle, helper: Player)
 	renderPlayer(owner)
 end
 
+-- Pulls every incubating DNA `seconds` closer to ready (hatch speed events).
+local function advanceIncubators(player: Player, seconds: number)
+	local data = services.DataService.get(player)
+	if not data then
+		return
+	end
+	local now = os.time()
+	for _, slot in data.incubators do
+		if slot.readyAt > now then
+			slot.readyAt = math.max(now, slot.readyAt - seconds)
+		end
+	end
+end
+
 -- Crystals finish an incubating DNA now; the price follows the time left.
 function IncubatorService.speedUp(player: Player, number: number): (boolean, string?)
 	local data = services.DataService.get(player)
@@ -343,9 +361,16 @@ function IncubatorService.start()
 	end
 
 	task.spawn(function()
+		local boostedSeconds = 0
 		while true do
-			task.wait(VISUAL_REFRESH_SECONDS)
+			local elapsed = task.wait(VISUAL_REFRESH_SECONDS)
+			boostedSeconds += elapsed * (services.EventService.getHatchSpeedMultiplier() - 1)
+			local wholeSeconds = math.floor(boostedSeconds)
+			boostedSeconds -= wholeSeconds
 			for player in services.DataService.getAllLoaded() do
+				if wholeSeconds > 0 then
+					advanceIncubators(player, wholeSeconds)
+				end
 				renderPlayer(player)
 			end
 		end

@@ -1,6 +1,6 @@
 --[[
-	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain) plus the admin
-	server boost.
+	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain, Hatch Rush) plus
+	the admin server boost.
 
 	State is published as workspace attributes so every client can show the timer:
 	  EventId, EventEndsAt, NextEventAt  (server-synced unix time, see GetServerTimeNow)
@@ -114,6 +114,11 @@ end
 function EventService.getModifierChanceMultiplier(): number
 	local eventMultiplier = if activeEvent then activeEvent.modifierChanceMultiplier else 1
 	return eventMultiplier * (if boost then boost.modifierChanceMultiplier else 1)
+end
+
+-- Incubators of every player in this server count down this many times faster.
+function EventService.getHatchSpeedMultiplier(): number
+	return if activeEvent then activeEvent.hatchSpeedMultiplier else 1
 end
 
 -- Admin: starts `eventId` now for `durationSeconds`, replacing any running event.
