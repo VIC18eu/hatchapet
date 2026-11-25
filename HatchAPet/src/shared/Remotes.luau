@@ -23,6 +23,8 @@ local FUNCTIONS = {
 	"RedeemCode",
 	"ClaimQuest",
 	"ClaimShopGift",
+	"SellPet", -- (uid) -> (ok, message); zoo only
+	"SellDna", -- (uid) -> (ok, message); zoo only
 	"StartFusion", -- (uidA, uidB) -> (ok, message)
 	"CancelFusion", -- () -> (ok, message)
 	"ClaimFusion", -- () -> (ok, message)

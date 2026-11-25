@@ -251,6 +251,25 @@ function DnaService.takeHeldDna(player: Player): Dna?
 	return dna
 end
 
+-- Removes and returns one DNA by uid, from the inventory or the hand (e.g. when sold).
+function DnaService.takeDna(player: Player, uid: string): Dna?
+	local data = services.DataService.get(player)
+	if not data then
+		return nil
+	end
+	if data.heldDna and data.heldDna.uid == uid then
+		return DnaService.takeHeldDna(player)
+	end
+	for index, dna in data.dnaInventory do
+		if dna.uid == uid then
+			table.remove(data.dnaInventory, index)
+			services.StateService.markDirty(player)
+			return dna
+		end
+	end
+	return nil
+end
+
 -- Admin tool: gives the DNA of a specific pet (into the hand, or the inventory if busy).
 function DnaService.grantDna(player: Player, petId: string): boolean
 	local data = services.DataService.get(player)

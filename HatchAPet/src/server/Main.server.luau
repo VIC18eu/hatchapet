@@ -27,6 +27,7 @@ local MAIN_WORLD_SERVICES = {
 	"IncubatorService",
 	"DnaService",
 	"FusionService",
+	"SellService",
 	"RewardService",
 	"QuestService",
 	"LeaderboardService",

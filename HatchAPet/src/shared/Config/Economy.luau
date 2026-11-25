@@ -41,6 +41,9 @@ local Economy = {
 	DNA_INVENTORY_CAP = 25,
 	PET_INVENTORY_CAP = 300,
 
+	-- Pets and DNA sell back for this share of their value (see PetMath.getPetValue).
+	SELL_RATE = 0.5,
+
 	-- Weight multiplier rolled per pet at hatch. Most pets land near 1x; "Huge" pets are rare.
 	-- Size and income both scale with the weight multiplier.
 	WEIGHT_TIERS = {

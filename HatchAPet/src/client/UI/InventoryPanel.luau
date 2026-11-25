@@ -1,5 +1,6 @@
 --[[
 	Pets inventory (place in / store from the pen) and DNA inventory (choose which DNA to hold).
+	In the zoo both pets and DNA can be sold (SellService) with a two-click SELL button.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +26,9 @@ local PANEL_NAME = "Inventory"
 -- ViewportFrames are expensive; only the best pets get a card.
 local MAX_PET_CARDS = 120
 local GRID_TOP = 84
+-- A SELL button waits this long for the confirming second click.
+local SELL_CONFIRM_SECONDS = 3
+local BUTTON_HEIGHT = 40
 
 local InventoryPanel = {}
 
@@ -77,6 +81,56 @@ local function togglePen(pet)
 	end)
 end
 
+local function invokeSell(remoteName: string, uid: string)
+	task.spawn(function()
+		local isOk, isSold, message = pcall(function()
+			return Remotes.getFunction(remoteName):InvokeServer(uid)
+		end)
+		if not isOk then
+			Notifications.toast("Something went wrong, try again!", "error")
+		elseif not isSold and message then
+			Notifications.toast(message, "error")
+		end
+	end)
+end
+
+--[[
+	Two-click sell button in the bottom-right corner of a card: the first click shows
+	the price, the second (within SELL_CONFIRM_SECONDS) sells.
+]]
+local function addSellButton(card: Frame, options: { itemName: string, price: number, onConfirm: () -> () })
+	local button = Components.button({
+		text = "SELL",
+		color = Theme.RED,
+		size = UDim2.new(0.4, -10, 0, BUTTON_HEIGHT),
+		position = UDim2.new(1, -8, 1, -8),
+		anchorPoint = Vector2.new(1, 1),
+		parent = card,
+	})
+	local confirmUntil = 0
+	local function reset()
+		confirmUntil = 0
+		Components.setButtonText(button, "SELL")
+		Components.setButtonColor(button, Theme.RED)
+	end
+	button.Activated:Connect(function()
+		if os.clock() < confirmUntil then
+			reset()
+			options.onConfirm()
+			return
+		end
+		confirmUntil = os.clock() + SELL_CONFIRM_SECONDS
+		Components.setButtonText(button, `{NumberFormat.money(options.price)}?`)
+		Components.setButtonColor(button, Theme.ORANGE)
+		Notifications.toast(`Click again to sell {options.itemName} for {NumberFormat.money(options.price)}`, "info")
+		task.delay(SELL_CONFIRM_SECONDS, function()
+			if button.Parent and confirmUntil ~= 0 and os.clock() >= confirmUntil then
+				reset()
+			end
+		end)
+	end)
+end
+
 local function buildPetCard(pet, order: number)
 	local rarity = PetInfo.getRarity(pet)
 	local card = PanelWidgets.card(petsGrid, { color = if rarity.isRainbow then Theme.PURPLE else rarity.color, layoutOrder = order })
@@ -115,12 +169,19 @@ local function buildPetCard(pet, order: number)
 	Components.button({
 		text = if pet.isInPen then "STORE" else "PLACE",
 		color = if pet.isInPen then Theme.ORANGE else Theme.GREEN,
-		size = UDim2.new(1, -16, 0, 40),
-		position = UDim2.new(0.5, 0, 1, -8),
-		anchorPoint = Vector2.new(0.5, 1),
+		size = UDim2.new(0.6, -10, 0, BUTTON_HEIGHT),
+		position = UDim2.new(0, 8, 1, -8),
+		anchorPoint = Vector2.new(0, 1),
 		parent = card,
 		onClick = function()
 			togglePen(pet)
+		end,
+	})
+	addSellButton(card, {
+		itemName = PetInfo.getFullName(pet),
+		price = PetMath.getPetSellPrice(pet),
+		onConfirm = function()
+			invokeSell("SellPet", pet.uid)
 		end,
 	})
 end
@@ -132,14 +193,15 @@ local function buildDnaCard(dna, order: number, isHeld: boolean)
 	Components.icon("Dna", { Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0.5, 0, 0, 8), AnchorPoint = Vector2.new(0.5, 0), Parent = card })
 	Components.label({ Text = species.displayName, Size = UDim2.new(1, -10, 0, 24), Position = UDim2.fromOffset(5, 80), Parent = card })
 	Components.label({ Text = `{rarity.displayName}  •  ⏳ {NumberFormat.duration(PetMath.getIncubationSeconds(dna.petId))}`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 106), Parent = card })
-	-- DNA can only be held in the zoo (there are no incubators in the Trade Plaza).
-	local canHold = not isHeld and not Worlds.isTradeWorld()
+	-- DNA can only be held and sold in the zoo (there are no incubators in the Trade Plaza).
+	local isZoo = not Worlds.isTradeWorld()
+	local canHold = not isHeld and isZoo
 	local button = Components.button({
 		text = if isHeld then "IN HAND" elseif canHold then "HOLD" else "IN ZOO",
 		color = if canHold then Theme.CYAN else Theme.GREY,
-		size = UDim2.new(1, -16, 0, 38),
-		position = UDim2.new(0.5, 0, 1, -8),
-		anchorPoint = Vector2.new(0.5, 1),
+		size = if isZoo then UDim2.new(0.6, -10, 0, BUTTON_HEIGHT) else UDim2.new(1, -16, 0, BUTTON_HEIGHT),
+		position = if isZoo then UDim2.new(0, 8, 1, -8) else UDim2.new(0.5, 0, 1, -8),
+		anchorPoint = if isZoo then Vector2.new(0, 1) else Vector2.new(0.5, 1),
 		parent = card,
 	})
 	if canHold then
@@ -148,6 +210,15 @@ local function buildDnaCard(dna, order: number, isHeld: boolean)
 				Remotes.getFunction("HoldDna"):InvokeServer(dna.uid)
 			end)
 		end)
+	end
+	if isZoo then
+		addSellButton(card, {
+			itemName = `{species.displayName} DNA`,
+			price = PetMath.getDnaSellPrice(dna.petId),
+			onConfirm = function()
+				invokeSell("SellDna", dna.uid)
+			end,
+		})
 	end
 end
 

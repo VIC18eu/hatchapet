@@ -103,6 +103,28 @@ function PetMath.getDnaPrice(petId: string): number
 	return math.floor(species.baseIncome * rarity.paybackSeconds)
 end
 
+--[[
+	What a hatched pet is worth: its income over its rarity's payback time, i.e. the DNA
+	price scaled by weight and modifiers. Fusions have no rarity and use the longest
+	payback time (that of the top rarity); fusing costs far more than this, so selling
+	fusions can never be farmed.
+]]
+function PetMath.getPetValue(pet: PetRecord): number
+	local species = Pets.ById[pet.petId]
+	local paybackSeconds = if species and type(pet.fusion) ~= "table"
+		then Rarities.get(species.rarityId).paybackSeconds
+		else Rarities.List[#Rarities.List].paybackSeconds
+	return math.min(PetMath.getPetIncome(pet) * paybackSeconds, MAX_VALUE)
+end
+
+function PetMath.getPetSellPrice(pet: PetRecord): number
+	return math.floor(PetMath.getPetValue(pet) * Economy.SELL_RATE)
+end
+
+function PetMath.getDnaSellPrice(petId: string): number
+	return math.floor(PetMath.getDnaPrice(petId) * Economy.SELL_RATE)
+end
+
 function PetMath.getIncubationSeconds(petId: string): number
 	local species = Pets.get(petId)
 	return Rarities.get(species.rarityId).incubationSeconds
