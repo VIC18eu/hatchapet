@@ -95,6 +95,8 @@ local function createDefaultData()
 		-- ["First:" .. packKey] = true once a crystal pack's first-purchase bonus is used.
 		purchasedOnce = {},
 		lastShopGiftAt = 0,
+		-- Crystals pet abilities gave today (Config/Traits DAILY_CRYSTAL_CAP), by UTC day.
+		traitRewards = { day = 0, crystals = 0 },
 		spinSettings = Spin.createDefaultSettings(), -- skip protection + auto spin (Config.Spin)
 		tradeHistory = {}, -- newest first, see TradeService
 		session = false, -- session lock, see the header

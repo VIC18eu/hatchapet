@@ -17,6 +17,14 @@
 	  Pinata (Chaos):      a piñata appears in the pen. Anyone can hit it: visitors earn
 	    seconds of their own income, the owner earns seconds of the pet's income per hit,
 	    plus a bonus when it breaks.
+	  Bottle (Ocean):      a message in a bottle washes up in the pen. The owner walks over
+	    it to open it: money, crystals or a random DNA.
+	  Wish   (Mystic):     a wishing star falls into the pen. The owner catches it for a
+	    random wish: lucky boost, money boost, faster incubators or crystals.
+	  Stampede (Wild):     the Wild pets run around the pen and pay seconds of income for
+	    every different kind of pet in the pen, so a varied pen pays more.
+
+	Crystals from abilities (bottles, wishes) stop at DAILY_CRYSTAL_CAP per UTC day.
 ]]
 
 export type Trait = {
@@ -56,6 +64,30 @@ local TRAIT_LIST: { Trait } = {
 		description = "Turns into a piñata anyone can hit. Visitors earn too!",
 		intervalSeconds = { 900, 780, 660, 540, 420 },
 	},
+	{
+		id = "Bottle",
+		displayName = "Message in a Bottle",
+		icon = "🍾",
+		categoryId = "Ocean",
+		description = "Bottles wash up in your pen with money, crystals or DNA inside!",
+		intervalSeconds = { 360, 310, 260, 220, 180 },
+	},
+	{
+		id = "Wish",
+		displayName = "Wishing Star",
+		icon = "🌠",
+		categoryId = "Mystic",
+		description = "Stars fall into your pen. Catch one to make a wish!",
+		intervalSeconds = { 420, 360, 300, 250, 200 },
+	},
+	{
+		id = "Stampede",
+		displayName = "Stampede",
+		icon = "🐾",
+		categoryId = "Wild",
+		description = "Runs wild around the pen. Pays more for every different pet you keep!",
+		intervalSeconds = { 360, 300, 250, 210, 170 },
+	},
 }
 
 local traitsById: { [string]: Trait } = {}
@@ -75,9 +107,6 @@ local Traits = {
 		FOSSIL_INCOME_SECONDS = 60,
 		GOLDEN_INCOME_SECONDS = 600,
 		GOLDEN_CHANCE = { 0.03, 0.04, 0.05, 0.06, 0.08 },
-		-- Fossils left on the ground crumble after this long.
-		LIFETIME_SECONDS = 180,
-		MAX_PER_PLOT = 8,
 	},
 
 	STORK = {
@@ -96,6 +125,45 @@ local Traits = {
 		-- Visitors earn seconds of their OWN income per hit, at least the minimum.
 		VISITOR_INCOME_SECONDS_PER_HIT = 8,
 		VISITOR_MINIMUM_PER_HIT = 100,
+	},
+
+	-- Shared by the pickups that sit in the pen until the owner walks over them.
+	PICKUP = {
+		LIFETIME_SECONDS = 180,
+		MAX_PER_PLOT = 10,
+	},
+
+	-- Crystals all abilities together can give a player per UTC day.
+	DAILY_CRYSTAL_CAP = 40,
+
+	BOTTLE = {
+		-- Weights of what is inside; DNA rarity and crystals grow with the level.
+		CONTENT_WEIGHTS = { Money = 60, Crystals = 22, Dna = 18 },
+		MONEY_INCOME_SECONDS = 180,
+		CRYSTALS = { 2, 3, 4, 5, 6 },
+		-- Minimum DNA rarity order (Config/Rarities): 3 = Rare, 4 = Epic, 5 = Legendary.
+		DNA_MIN_RARITY = { 3, 3, 4, 4, 5 },
+	},
+
+	WISH = {
+		-- Weights of the wishes a star can grant.
+		WISH_WEIGHTS = { Lucky = 30, Rich = 30, Time = 25, Crystals = 15 },
+		-- Lucky / Rich wishes run the crystal shop boosts (Config/Crystals) for this long.
+		BOOST_SECONDS = { 60, 90, 120, 150, 180 },
+		-- Time wish: every incubating DNA gets this much closer.
+		INCUBATOR_SECONDS = { 60, 90, 120, 150, 180 },
+		CRYSTALS = { 3, 4, 5, 6, 8 },
+		-- Seconds between the star appearing in the sky and landing (client animation).
+		FALL_SECONDS = 1,
+	},
+
+	STAMPEDE = {
+		-- Seconds of the Wild pet's income per different kind of pet in the pen.
+		INCOME_SECONDS_PER_KIND = { 3, 4, 5, 6, 8 },
+		-- Kinds counted at most (a full, varied pen).
+		MAX_KINDS = 20,
+		-- How long the pets run on clients.
+		RUN_SECONDS = 4,
 	},
 
 	-- Electrified mutation (Config/Modifiers): lightning strikes the pet now and then.

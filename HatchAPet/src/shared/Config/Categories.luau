@@ -5,7 +5,7 @@
 	Config/Traits) and levels it up when a parent already had it. Fusing two different
 	categories makes a Hybrid: it keeps the parents' abilities but never levels them.
 
-	`traitId` is nil for categories whose ability is not in the game yet.
+	Every category has a `traitId`; only the HYBRID pseudo-category has none.
 ]]
 
 export type Category = {
@@ -18,10 +18,10 @@ export type Category = {
 
 local CATEGORY_LIST: { Category } = {
 	{ id = "Primordial", displayName = "Primordial", icon = "🦴", color = Color3.fromRGB(214, 160, 92), traitId = "Digger" },
-	{ id = "Ocean", displayName = "Ocean", icon = "🌊", color = Color3.fromRGB(60, 170, 255), traitId = nil },
+	{ id = "Ocean", displayName = "Ocean", icon = "🌊", color = Color3.fromRGB(60, 170, 255), traitId = "Bottle" },
 	{ id = "Sky", displayName = "Sky", icon = "☁️", color = Color3.fromRGB(170, 225, 255), traitId = "Stork" },
-	{ id = "Mystic", displayName = "Mystic", icon = "✨", color = Color3.fromRGB(200, 120, 255), traitId = nil },
-	{ id = "Wild", displayName = "Wild", icon = "🐾", color = Color3.fromRGB(110, 200, 80), traitId = nil },
+	{ id = "Mystic", displayName = "Mystic", icon = "✨", color = Color3.fromRGB(200, 120, 255), traitId = "Wish" },
+	{ id = "Wild", displayName = "Wild", icon = "🐾", color = Color3.fromRGB(110, 200, 80), traitId = "Stampede" },
 	{ id = "Chaos", displayName = "Chaos", icon = "🤪", color = Color3.fromRGB(255, 110, 170), traitId = "Pinata" },
 }
 

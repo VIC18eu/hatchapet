@@ -341,6 +341,24 @@ function IncubatorService.cutRandomIncubator(player: Player, seconds: number): (
 	return handle.number, handle.capsule.Position
 end
 
+-- Pulls every incubating DNA of the player `seconds` closer (Wishing Star). Returns how many.
+function IncubatorService.advanceAll(player: Player, seconds: number): number
+	local data = services.DataService.get(player)
+	if not data then
+		return 0
+	end
+	local count = 0
+	for _, slot in data.incubators do
+		if slot.readyAt > os.time() then
+			count += 1
+		end
+	end
+	advanceIncubators(player, seconds)
+	renderPlayer(player)
+	services.StateService.markDirty(player)
+	return count
+end
+
 -- Crystals finish an incubating DNA now; the price follows the time left.
 function IncubatorService.speedUp(player: Player, number: number): (boolean, string?)
 	local data = services.DataService.get(player)

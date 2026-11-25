@@ -12,6 +12,11 @@ local WorldParts = require(script.Parent.WorldParts)
 local BONE_COLOR = Color3.fromRGB(240, 228, 200)
 local GOLD_COLOR = Color3.fromRGB(255, 200, 40)
 local DIRT_COLOR = Color3.fromRGB(122, 86, 52)
+local WATER_COLOR = Color3.fromRGB(70, 170, 240)
+local GLASS_COLOR = Color3.fromRGB(150, 230, 210)
+local CORK_COLOR = Color3.fromRGB(170, 120, 70)
+local NOTE_COLOR = Color3.fromRGB(245, 235, 200)
+local STAR_COLOR = Color3.fromRGB(255, 230, 110)
 local ROPE_COLOR = Color3.fromRGB(150, 110, 70)
 local PINATA_STRIPES = {
 	Color3.fromRGB(255, 90, 160),
@@ -34,22 +39,8 @@ local function decorPart(properties: WorldParts.PartProperties): Part
 	return part
 end
 
--- A bone (or golden bone) on a dirt mound. Returns the model and its touch box.
-function TraitPropBuilder.buildFossil(groundPosition: Vector3, isGolden: boolean, parent: Instance): (Model, BasePart)
-	local model = WorldParts.model(if isGolden then "GoldenFossil" else "Fossil")
-	local base = CFrame.new(groundPosition) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
-	local color = if isGolden then GOLD_COLOR else BONE_COLOR
-	local material = if isGolden then Enum.Material.Metal else Enum.Material.SmoothPlastic
-
-	decorPart({ name = "Mound", size = Vector3.new(3.2, 0.4, 2.2), cframe = base * CFrame.new(0, 0.2, 0), color = DIRT_COLOR, material = Enum.Material.Ground, parent = model })
-	local shaft = decorPart({ name = "Shaft", size = Vector3.new(2.2, 0.45, 0.45), cframe = base * CFrame.new(0, 0.75, 0), color = color, material = material, parent = model })
-	for _, x in { -1.15, 1.15 } do
-		for _, z in { -0.3, 0.3 } do
-			decorPart({ name = "Knob", shape = Enum.PartType.Ball, size = Vector3.one * 0.65, cframe = base * CFrame.new(x, 0.75, z), color = color, material = material, parent = model })
-		end
-	end
-	model.PrimaryPart = shaft
-
+-- Invisible box the owner walks into to pick a prop up.
+local function addTouchBox(model: Model, base: CFrame): BasePart
 	local touchBox = WorldParts.part({
 		name = "TouchBox",
 		size = Vector3.new(4, 5, 4),
@@ -61,28 +52,99 @@ function TraitPropBuilder.buildFossil(groundPosition: Vector3, isGolden: boolean
 		parent = model,
 	})
 	touchBox.CanTouch = true
+	return touchBox
+end
 
+local function addSparkles(part: BasePart, color: Color3, rate: number, size: number)
 	local attachment = Instance.new("Attachment")
-	attachment.Parent = shaft
+	attachment.Parent = part
 	local sparkles = Instance.new("ParticleEmitter")
 	sparkles.Texture = SPARKLE_TEXTURE
 	sparkles.LightEmission = 1
-	sparkles.Color = ColorSequence.new(if isGolden then GOLD_COLOR else Color3.new(1, 1, 1))
-	sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, if isGolden then 0.9 else 0.5), NumberSequenceKeypoint.new(1, 0) })
+	sparkles.Color = ColorSequence.new(color)
+	sparkles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, size), NumberSequenceKeypoint.new(1, 0) })
 	sparkles.Lifetime = NumberRange.new(0.6, 1.1)
-	sparkles.Rate = if isGolden then 14 else 5
+	sparkles.Rate = rate
 	sparkles.Speed = NumberRange.new(1, 2.5)
 	sparkles.SpreadAngle = Vector2.new(60, 60)
 	sparkles.Parent = attachment
+end
 
-	if isGolden then
-		local light = Instance.new("PointLight")
-		light.Color = GOLD_COLOR
-		light.Brightness = 2
-		light.Range = 10
-		light.Parent = shaft
+local function addGlow(part: BasePart, color: Color3, brightness: number)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Brightness = brightness
+	light.Range = 10
+	light.Parent = part
+end
+
+local function randomBase(groundPosition: Vector3): CFrame
+	return CFrame.new(groundPosition) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
+end
+
+-- A bone (or golden bone) on a dirt mound. Returns the model and its touch box.
+function TraitPropBuilder.buildFossil(groundPosition: Vector3, isGolden: boolean, parent: Instance): (Model, BasePart)
+	local model = WorldParts.model(if isGolden then "GoldenFossil" else "Fossil")
+	local base = randomBase(groundPosition)
+	local color = if isGolden then GOLD_COLOR else BONE_COLOR
+	local material = if isGolden then Enum.Material.Metal else Enum.Material.SmoothPlastic
+
+	decorPart({ name = "Mound", size = Vector3.new(3.2, 0.4, 2.2), cframe = base * CFrame.new(0, 0.2, 0), color = DIRT_COLOR, material = Enum.Material.Ground, parent = model })
+	local shaft = decorPart({ name = "Shaft", size = Vector3.new(2.2, 0.45, 0.45), cframe = base * CFrame.new(0, 0.75, 0), color = color, material = material, parent = model })
+	for _, x in { -1.15, 1.15 } do
+		for _, z in { -0.3, 0.3 } do
+			decorPart({ name = "Knob", shape = Enum.PartType.Ball, size = Vector3.one * 0.65, cframe = base * CFrame.new(x, 0.75, z), color = color, material = material, parent = model })
+		end
 	end
+	model.PrimaryPart = shaft
+	local touchBox = addTouchBox(model, base)
+	addSparkles(shaft, if isGolden then GOLD_COLOR else Color3.new(1, 1, 1), if isGolden then 14 else 5, if isGolden then 0.9 else 0.5)
+	if isGolden then
+		addGlow(shaft, GOLD_COLOR, 2)
+	end
+	model.Parent = parent
+	return model, touchBox
+end
 
+-- A glass bottle lying in a little puddle, with a rolled-up note inside.
+function TraitPropBuilder.buildBottle(groundPosition: Vector3, parent: Instance): (Model, BasePart)
+	local model = WorldParts.model("Bottle")
+	local base = randomBase(groundPosition)
+	WorldParts.disc({ name = "Puddle", radius = 1.6, thickness = 0.1, cframe = base * CFrame.new(0, 0.06, 0), color = WATER_COLOR, material = Enum.Material.Glass, transparency = 0.3, canCollide = false, canQuery = false, parent = model }).CanTouch = false
+	local glass = decorPart({ name = "Glass", shape = Enum.PartType.Cylinder, size = Vector3.new(1.8, 0.8, 0.8), cframe = base * CFrame.new(0, 0.45, 0), color = GLASS_COLOR, material = Enum.Material.Glass, transparency = 0.35, parent = model })
+	decorPart({ name = "Neck", shape = Enum.PartType.Cylinder, size = Vector3.new(0.6, 0.4, 0.4), cframe = base * CFrame.new(1.15, 0.45, 0), color = GLASS_COLOR, material = Enum.Material.Glass, transparency = 0.35, parent = model })
+	decorPart({ name = "Cork", shape = Enum.PartType.Cylinder, size = Vector3.new(0.3, 0.42, 0.42), cframe = base * CFrame.new(1.55, 0.45, 0), color = CORK_COLOR, parent = model })
+	decorPart({ name = "Note", shape = Enum.PartType.Cylinder, size = Vector3.new(1.1, 0.35, 0.35), cframe = base * CFrame.new(0, 0.45, 0), color = NOTE_COLOR, parent = model })
+	model.PrimaryPart = glass
+	local touchBox = addTouchBox(model, base)
+	addSparkles(glass, Color3.fromRGB(150, 220, 255), 5, 0.5)
+	model.Parent = parent
+	return model, touchBox
+end
+
+-- A fallen, glowing star stuck in the grass.
+function TraitPropBuilder.buildStar(groundPosition: Vector3, parent: Instance): (Model, BasePart)
+	local model = WorldParts.model("WishingStar")
+	local base = randomBase(groundPosition)
+	local center = base * CFrame.new(0, 1.3, 0)
+	local core = decorPart({ name = "Core", shape = Enum.PartType.Ball, size = Vector3.one * 1.1, cframe = center, color = STAR_COLOR, material = Enum.Material.Neon, parent = model })
+	-- Five points around the core, like a drawn star standing upright.
+	for index = 0, 4 do
+		local angle = index * math.pi * 2 / 5
+		decorPart({
+			name = "Point",
+			size = Vector3.new(0.5, 1.3, 0.5),
+			cframe = center * CFrame.Angles(0, 0, angle) * CFrame.new(0, 0.9, 0),
+			color = STAR_COLOR,
+			material = Enum.Material.Neon,
+			parent = model,
+		})
+	end
+	decorPart({ name = "Crater", size = Vector3.new(2.6, 0.2, 2.6), cframe = base * CFrame.new(0, 0.1, 0), color = DIRT_COLOR, material = Enum.Material.Ground, parent = model })
+	model.PrimaryPart = core
+	local touchBox = addTouchBox(model, base)
+	addSparkles(core, STAR_COLOR, 12, 0.8)
+	addGlow(core, STAR_COLOR, 3)
 	model.Parent = parent
 	return model, touchBox
 end

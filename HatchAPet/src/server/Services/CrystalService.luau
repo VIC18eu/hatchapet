@@ -137,6 +137,22 @@ function CrystalService.getLuckBonus(player: Player): number
 end
 
 -- Checks whether `item` can be given right now (before any crystals are spent).
+--[[
+	Free boost time from a pet ability (Wishing Star): extends the crystal shop boost
+	`boostKey` by `seconds`, never past Crystals.BOOST_MAX_SECONDS left.
+]]
+function CrystalService.grantBoost(player: Player, boostKey: string, seconds: number): boolean
+	local data = getData(player)
+	if not data or type(data.boosts[boostKey]) ~= "number" then
+		return false
+	end
+	local startAt = math.max(os.time(), data.boosts[boostKey])
+	data.boosts[boostKey] = math.min(startAt + seconds, os.time() + Crystals.BOOST_MAX_SECONDS)
+	services.EconomyService.refresh(player)
+	services.StateService.markDirty(player)
+	return true
+end
+
 local function getGrantBlockReason(player: Player, data, item: Crystals.ShopItem): string?
 	if Worlds.isTradeWorld() then
 		return "The crystal shop is in your zoo!"
