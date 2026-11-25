@@ -28,8 +28,10 @@ local MAIN_WORLD_SERVICES = {
 	"IncubatorService",
 	"DnaService",
 	"FusionService",
-	-- Pet abilities in the pen (fossils, stork, piñata, lightning).
+	-- Pet abilities and weather mutation powers in the pen.
 	"TraitService",
+	-- Meteor Shower event: meteors in the hub anyone can mine.
+	"MeteorService",
 	"SellService",
 	-- Player trades also work in the zoo (booths stay in the Trade Plaza).
 	"TradeService",
