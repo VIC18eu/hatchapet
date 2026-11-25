@@ -406,6 +406,17 @@ local ACTION_LIST: { Action } = {
 		tone = "good",
 	},
 	{
+		id = "triggerTraits",
+		label = "Trigger pet abilities",
+		description = "Every ability (fossil, stork, piñata) and Electrified lightning in the player's pen fires once now.",
+		scope = "player",
+		category = "Progress",
+		minRole = "Admin",
+		params = {},
+		aliases = { "traits", "abilities" },
+		tone = "good",
+	},
+	{
 		id = "unlockFusionSlots",
 		label = "Unlock fusion slots",
 		description = "Unlocks every Fusion Machine slot for free.",

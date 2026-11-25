@@ -235,6 +235,11 @@ function EconomyService.trySpend(player: Player, amount: number): boolean
 	return true
 end
 
+-- One pet's money per second with the player's multipliers (passes, boosts, events).
+function EconomyService.getPetIncomePerSecond(player: Player, pet): number
+	return PetMath.getPetIncome(pet) * getPlayerMultiplier(player)
+end
+
 -- Money rewards scale with progress: max(minimum, current income * minutes).
 function EconomyService.grantIncomeMinutes(player: Player, minutes: number, minimum: number): number
 	local amount = math.floor(math.max(minimum, EconomyService.getIncomePerSecond(player) * minutes * 60))

@@ -4,7 +4,8 @@
 	  - rainbow / aura modifier animation
 	  - DNA machine helix and incubator capsules spin
 	  - prompts on other players' plots are hidden, except incubator help prompts
-	    (shown to visitors while an incubator can still be helped)
+	    (shown to visitors while an incubator can still be helped) and piñatas, which
+	    everyone can hit
 ]]
 
 local Players = game:GetService("Players")
@@ -26,6 +27,8 @@ local CAPSULE_SPIN_SPEED = 1.2
 local OWN_LABEL_DISTANCE = 150
 local VISITED_LABEL_DISTANCE = 45
 local HELP_PROMPT_NAME = "HelpPrompt"
+-- Prompts every player sees on any plot.
+local PUBLIC_PROMPT_NAMES = { PinataPrompt = true }
 
 -- Pet idle animation: wings flap, fins paddle, tails wag, floaters bob.
 local WING_SPEED = 7
@@ -112,6 +115,10 @@ end
 	owner's only.
 ]]
 local function refreshPrompt(plot: Instance, prompt: ProximityPrompt)
+	if PUBLIC_PROMPT_NAMES[prompt.Name] then
+		prompt.Enabled = true
+		return
+	end
 	if prompt.Name ~= HELP_PROMPT_NAME then
 		prompt.Enabled = isOwnPlot(plot)
 		return

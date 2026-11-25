@@ -431,6 +431,15 @@ HANDLERS.finishFusion = function(context)
 	return true, `{target.Name}'s fusions are ready to collect`
 end
 
+HANDLERS.triggerTraits = function(context)
+	local target = context.target :: Player
+	local activatedCount = context.services.TraitService.triggerAll(target)
+	if activatedCount == 0 then
+		return false, `{target.Name} has no pen pet with an ability or Electrified`
+	end
+	return true, `Triggered {activatedCount} pet abilit{if activatedCount == 1 then "y" else "ies"} for {target.Name}`
+end
+
 HANDLERS.unlockFusionSlots = function(context)
 	local target = context.target :: Player
 	context.services.FusionService.unlockAllSlots(target)

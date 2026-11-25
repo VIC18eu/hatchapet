@@ -181,7 +181,7 @@ local function hatch(player: Player, number: number)
 		uid = HttpService:GenerateGUID(false),
 		petId = slot.petId,
 		weight = PetMath.rollWeight(random),
-		modifiers = PetMath.rollModifiers(random, luckFactor * services.EventService.getModifierChanceMultiplier()),
+		modifiers = PetMath.rollModifiers(random, luckFactor * services.EventService.getModifierChanceMultiplier(), services.EventService.getActiveEventId()),
 		isInPen = false,
 		hatchedAt = os.time(),
 	}
@@ -311,6 +311,34 @@ local function advanceIncubators(player: Player, seconds: number)
 			slot.readyAt = math.max(now, slot.readyAt - seconds)
 		end
 	end
+end
+
+--[[
+	Cuts `seconds` off one random incubating DNA of the player (Stork ability).
+	Returns the incubator number and its capsule position for the visual, or nil
+	when nothing is incubating.
+]]
+function IncubatorService.cutRandomIncubator(player: Player, seconds: number): (number?, Vector3?)
+	local data = services.DataService.get(player)
+	local plot = services.PlotService.getPlot(player)
+	if not data or not plot then
+		return nil, nil
+	end
+	local incubating = {}
+	for _, handle in plot.incubators do
+		if getState(data, handle.number) == "Incubating" then
+			table.insert(incubating, handle)
+		end
+	end
+	if #incubating == 0 then
+		return nil, nil
+	end
+	local handle = incubating[random:NextInteger(1, #incubating)]
+	local slot = getSlot(data, handle.number)
+	slot.readyAt = math.max(os.time(), slot.readyAt - seconds)
+	renderPlayer(player)
+	services.StateService.markDirty(player)
+	return handle.number, handle.capsule.Position
 end
 
 -- Crystals finish an incubating DNA now; the price follows the time left.

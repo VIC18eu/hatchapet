@@ -58,6 +58,7 @@ local EVENTS = {
 	"Announcement", -- server -> all: rare hatch broadcast
 	"MoneyCollected", -- server -> client: collect pad feedback
 	"OpenSpeedUp", -- server -> client: (kind, target) show the speed-up dialog
+	"TraitEffect", -- server -> all: (payload) ability / lightning visuals, see TraitService
 	"PromptProduct", -- client -> server: buy a Robux product
 	"CompleteTutorial", -- client -> server: tutorial finished or skipped
 	"AdminEvent", -- server -> admin / target: warn popup, command replies

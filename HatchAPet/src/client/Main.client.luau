@@ -15,6 +15,8 @@ local MAIN_WORLD_MODULES = {
 	Controllers.SoundController,
 	Controllers.WorldController,
 	Controllers.FusionController,
+	Controllers.TraitEffectsController,
+	Controllers.WeatherController,
 	Controllers.TradeWorldController,
 	Controllers.AdminController,
 	UI.Notifications,
@@ -37,6 +39,7 @@ local MAIN_WORLD_MODULES = {
 local TRADE_WORLD_MODULES = {
 	Controllers.StateController,
 	Controllers.SoundController,
+	Controllers.WeatherController,
 	Controllers.TradeWorldController,
 	Controllers.AdminController,
 	UI.Notifications,

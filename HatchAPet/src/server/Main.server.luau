@@ -28,6 +28,8 @@ local MAIN_WORLD_SERVICES = {
 	"IncubatorService",
 	"DnaService",
 	"FusionService",
+	-- Pet abilities in the pen (fossils, stork, piñata, lightning).
+	"TraitService",
 	"SellService",
 	-- Player trades also work in the zoo (booths stay in the Trade Plaza).
 	"TradeService",

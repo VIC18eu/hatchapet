@@ -160,6 +160,14 @@ local function onAnnouncement(payload)
 		end
 		return
 	end
+	if payload.kind == "trait" then
+		-- Rare pet ability moments (Golden Fossil...) shared with the whole server.
+		local message = tostring(payload.message)
+		Notifications.toast(message, "rare", true)
+		local escaped = string.gsub(string.gsub(message, "<", "&lt;"), ">", "&gt;")
+		postSystemChat(`[ZOO] {escaped}`)
+		return
+	end
 	if payload.kind == "event" then
 		showBanner(`🔥 {payload.title} 🔥`, payload.message, payload.color, false)
 		return
