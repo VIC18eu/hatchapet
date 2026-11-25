@@ -35,7 +35,8 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 
 ### Shared
 - `Config/` — **all tuning**: `Pets` (species), `Rarities`, `Modifiers`, `Economy`
-  (prices/curves/caps), `Products` (Robux), `Rewards`, `Events`, `Audio`, `Admin`, `Fusion`.
+  (prices/curves/caps), `Products` (Robux), `Rewards` (quests, achievements, codes),
+  `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`.
 - `PetMath` — income, weight/modifier rolls, DNA price. Pure, used by server and UI.
 - `PetInfo` — display helpers that work for **any pet record** (species or fusion):
   name, rarity-like object, tier. Use it instead of `Pets.get(pet.petId)` for owned pets.
@@ -64,10 +65,13 @@ other through the `services` registry passed to `init`.
   their models), `IncubatorService`, `DnaService`, `RewardService`, `QuestService`,
   `EventService`, `LeaderboardService` (stores log10-encoded values), `MonetizationService`,
   `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `SellService`
-  (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price).
+  (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price),
+  `CrystalService` (see Crystals below).
 - Incubator help: visitors use `HelpPrompt` on another plot's incubating DNA to cut
   `Economy.INCUBATOR_HELP_TIME_REDUCTION` of its total time, once per DNA (`slot.helpedBy`).
   The incubator model's `State`/`Helped` attributes drive the prompt (`WorldController`).
+  The owner's prompt on an incubating DNA fires `OpenSpeedUp` (client `SpeedUpDialog`:
+  crystals via `SpeedUpIncubator`, or the Robux `SkipIncubator` product).
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
@@ -76,7 +80,8 @@ other through the `services` registry passed to `init`.
 - `Controllers/StateController` — mirror of the snapshot (`get`, `observe`, `changed`).
 - `Controllers/WorldController` — cosmetic world animation (pets wander/animate, helixes,
   capsules), hides prompts on other plots.
-- `Controllers/FusionController` — per-player visuals on the shared fusion machine.
+- `Controllers/FusionController` — per-player visuals on the shared fusion machine (one
+  orb ring per fusion slot, coloured by slot).
 - `UI/Layout` — responsive layout: safe-area size, reference scale (1280x720 design),
   `isCompact` (touch / small screens), `fitScale`, and Top/Left reserves windows avoid.
   `Components.adaptiveScale` uses it, so every scaled element always fits the screen.
@@ -87,7 +92,9 @@ other through the `services` registry passed to `init`.
   hide touch controls while open.
 - `UI/Components`, `UI/PanelWidgets`, `UI/Theme` — UI building blocks (chunky style, navy
   outlines, `adaptiveScale` for mobile). Panels: Hud, SpinPanel, InventoryPanel, IndexPanel,
-  ShopPanel, RewardsPanels, FusionPanel, HatchReveal, Notifications, Tutorial, AdminPanel.
+  ShopPanel, RewardsPanels, FusionPanel, SpeedUpDialog, HatchReveal, Notifications,
+  Tutorial, AdminPanel. `ShopPanel.openTab(key)` / `openCrystals(missing)` open the shop
+  from anywhere (e.g. "not enough crystals").
 
 ## Key data shapes
 
@@ -109,10 +116,41 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   parentNames, lineage }`. They store their own look, never their ancestry.
 - Looks combine slot by slot via `FeatureCatalog` (slot limits, archetype limits,
   `needsFeet`, `hangBelowHead`, `requires`). When adding a PetFeature, register it there.
-- Saved state: `data.fusion = { active = false | { parents, result, cost, startedAt,
-  readyAt }, bestTier }`; parents live inside `active` while fusing.
-- Remotes: `StartFusion`, `CancelFusion`, `ClaimFusion`, event `FusionCompleted`.
-  Admin action `finishFusion` skips the timer.
+- **3 fusion slots** on the same machine (`Crystals.FUSION_SLOTS`): slot 1 free, slots 2
+  and 3 bought in order with crystals or Robux (`FusionSlot2/3` products). Each slot has
+  a colour; its orb ring (slot 1 = Ring2 middle, 2 = Ring1 bottom, 3 = Ring3 top) is grey
+  when free, slot-coloured and bigger while fusing, blinking when ready. The billboard
+  lists every fusion with a coloured dot.
+- Saved state: `data.fusion = { slots = { false | { parents, result, cost, startedAt,
+  readyAt } x3 }, unlockedSlots, bestTier }`; parents live inside the slot while fusing.
+  The old single `active` field is migrated into slot 1 on load.
+- Remotes take a slot index: `StartFusion(uidA, uidB, slot?)`, `CancelFusion(slot)`,
+  `ClaimFusion(slot)`, `SpeedUpFusion(slot)` (crystals), `UnlockFusionSlot(slot)`; event
+  `FusionCompleted`. Admin actions `finishFusion` (all slots), `unlockFusionSlots`.
+
+## Crystals 💎 (premium currency)
+- `data.crystals`, mirrored to the `Crystals` player attribute
+  (`StateController.getCrystals()`). Earned from quests, achievements, daily/playtime
+  rewards, the shop gift and codes; bought with Robux packs (first buy of each pack is
+  doubled) or the Crystal Mine (instant + daily claim for 30 days).
+- Spent on: incubator / fusion speed-ups (`Crystals.getSpeedUpCost(remaining)`, sublinear
+  in minutes), fusion slots, timed boosts (Money Rush x2 income, Lucky Hour +luck) and
+  DNA crates, plus one discounted Deal of the Day (UTC day, once per player).
+- `CrystalService`: `add`, `trySpend`, boosts (`getIncomeMultiplier` used by
+  `EconomyService`, `getLuckBonus` used by `DnaService`), remotes `BuyCrystalItem`,
+  `BuyDailyDeal`, `ClaimCrystalMine`, state provider `crystalShop`. Paid random items and
+  luck boosts bought with crystals obey the same PolicyService rules as Robux crates.
+- Tuning: `Config/Crystals.luau`; Robux products in `Config/Products.luau` (`id = 0`
+  shows "SOON" until the product exists).
+
+## Quests
+- `QuestService`: daily quests (`Rewards.QUEST_POOL`, `QUESTS_PER_DAY`) and weekly quests
+  (`WEEKLY_POOL`, week starts Monday UTC), each set with a bonus chest once all are
+  claimed, plus tiered achievements (`ACHIEVEMENTS`). Progress = stat now - baseline
+  saved when the quest was assigned (`data.stats` or derived stats such as
+  `SpeciesDiscovered`, `TotalEarned`, `BestFusionTier`); quests with `requires` only show
+  once the player reached that feature. Remotes `ClaimQuest(index, "Daily"|"Weekly")`,
+  `ClaimQuestBonus`, `ClaimAchievement`; state provider `quests`.
 
 ## Trading (trades in both places, booths in the Trade Plaza only)
 - `TradeService` (zoo + plaza): requests, trade sessions (pets + money, ready, 5 s countdown,
