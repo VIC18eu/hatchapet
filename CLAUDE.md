@@ -34,7 +34,8 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 | `src/client` | `StarterPlayerScripts.Client` | `Main.client.luau`, `Controllers/`, `UI/` |
 
 ### Shared
-- `Config/` — **all tuning**: `Pets` (species), `Rarities`, `Modifiers`, `Economy`
+- `Config/` — **all tuning**: `Pets` (species + `categoryId`), `Categories`, `Traits`
+  (pet abilities), `Rarities`, `Modifiers`, `Economy`
   (prices/curves/caps), `Products` (Robux), `Rewards` (quests, achievements, codes),
   `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`, `Spin` (DNA
   machine: skip protection, auto spin group id, default spin settings).
@@ -84,7 +85,10 @@ other through the `services` registry passed to `init`.
   skipping Legendary+) and the rarities that stop auto spin. Auto spin is client-side
   (`SpinPanel`) and unlocked by joining the group `Spin.GROUP_ID` (0 = locked).
 - Events: `hatchSpeedMultiplier` (Hatch Rush) pulls every incubating `readyAt` in each
-  second in `IncubatorService`, so incubators run that many times faster.
+  second in `IncubatorService`, so incubators run that many times faster. Events with a
+  `weather` (Storm) change the sky on clients (`WeatherController`) and unlock their
+  weather mutation (`Modifiers` entry with `eventId`, e.g. Electrified) on hatches and
+  fusion collects (`Modifiers.isAvailable`, `EventService.getActiveEventId`).
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
@@ -141,6 +145,22 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Remotes take a slot index: `StartFusion(uidA, uidB, slot?)`, `CancelFusion(slot)`,
   `ClaimFusion(slot)`, `SpeedUpFusion(slot)` (crystals), `UnlockFusionSlot(slot)`; event
   `FusionCompleted`. Admin actions `finishFusion` (all slots), `unlockFusionSlots`.
+
+## Categories & abilities (anti "only Omega Rex")
+- Every species has a category (`Config/Categories`: Primordial, Ocean, Sky, Mystic, Wild,
+  Chaos). Same-category fusion → that category's trait (`Config/Traits`) at best parent
+  level + 1 (max 5). Mixed categories → Hybrid (`fusion.category = false`): keeps up to
+  `MAX_PER_PET` parent traits, never levels them. Rules in `FusionGenetics.combineTraits`;
+  old fusions without `category` derive it from their lineage (`PetInfo.getCategoryId`).
+- Fused pets store `fusion.category` and `fusion.traits = { [traitId] = level }`. Show them
+  with `PetInfo.getCategory` / `getTraits` / `describeTraits`.
+- `TraitService` (zoo only) rolls each pen pet every second (1 / interval per level):
+  Digger drops fossils (owner walks over them), Stork cuts incubator time
+  (`IncubatorService.cutRandomIncubator`), Pinata hangs a piñata anyone can hit
+  (prompt `PinataPrompt`, public in `WorldController`). Electrified pets get lightning
+  (5x during Storm). Props live in the plot's `TraitDrops` folder; visuals come from the
+  `TraitEffect` event (`TraitEffectsController`). Ocean/Mystic/Wild have no trait yet.
+  Admin action `triggerTraits` fires every ability once.
 
 ## Crystals 💎 (premium currency)
 - `data.crystals`, mirrored to the `Crystals` player attribute
