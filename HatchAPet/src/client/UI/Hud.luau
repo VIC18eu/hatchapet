@@ -1,7 +1,7 @@
 --[[
-	Always-visible HUD: menu buttons (left), money + income (bottom-left),
-	server event timer (bottom-right), playtime gift (right), held-DNA hint (bottom),
-	running fusion timer (right).
+	Always-visible HUD: menu buttons, money + income, held-DNA hint, and a right-hand
+	column with the server event timer, playtime gift, music toggle and fusion timer.
+	Where they go depends on the screen (wide PC vs compact touch layout, see below).
 
 	The menu depends on the world: the zoo has the full menu plus a Trade button (trade
 	here, or travel to the Trade Plaza); the Trade Plaza only shows what works there
@@ -20,6 +20,7 @@ local Rewards = require(Shared.Config.Rewards)
 local Worlds = require(Shared.Config.Worlds)
 
 local Components = require(script.Parent.Components)
+local Layout = require(script.Parent.Layout)
 local ShopPanel = require(script.Parent.ShopPanel)
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local StateController = require(script.Parent.Parent.Controllers.StateController)
@@ -73,57 +74,107 @@ local MENU_BUTTONS = if Worlds.isTradeWorld() then TRADE_MENU else MAIN_MENU
 
 local Hud = {}
 
+-- Layout -----------------------------------------------------------------------------
+--[[
+	Two arrangements (Layout.isCompact):
+	  wide    (PC)            menu column centre-left, money bottom-left
+	  compact (phones/tablets, small windows)
+	          menu tiles top-left and money bottom-centre, so the touch thumbstick
+	          (bottom-left) and jump button (bottom-right) never sit on top of the HUD
+	Both keep the side column (event timer, gift, music, fusion timer) centre-right.
+	Sizes are reference pixels (each piece's UIScale adapts them); EDGE is screen pixels.
+]]
+local EDGE = 12
+local MENU_ROW_SIZE = Vector2.new(160, 56)
+local MENU_TILE_SIZE = 84
+local MENU_TILE_COLUMNS = 3
+local MENU_GAP = 8
+local MONEY_SIZE = Vector2.new(340, 100)
+local SIDE_COLUMN_WIDTH = 380
+local SIDE_GAP = 8
+local EVENT_LABEL_HEIGHT = 44
+local GIFT_SIZE = Vector2.new(150, 60)
+local MUSIC_SIZE = Vector2.new(150, 52)
+local FUSION_LABEL_SIZE = Vector2.new(240, 34)
+local HELD_HINT_SIZE = Vector2.new(620, 32)
+
+local screenGui: ScreenGui
 local badges: { [string]: Frame } = {}
+local menuFrame: Frame? = nil
+local isCompactLayout: boolean? = nil
+local moneyContainer: Frame
 local moneyLabel: TextLabel
 local incomeLabel: TextLabel
+local sideColumn: Frame
 local eventLabel: TextLabel
 local giftButton: TextButton
 local heldHint: TextLabel
 local fusionLabel: TextLabel
 
-local function buildMenu(screenGui: ScreenGui)
-	local column = Components.create("Frame", {
+local function onMenuEntryClicked(entry: MenuEntry)
+	if entry.onClick then
+		entry.onClick()
+	elseif entry.panel then
+		UIManager.toggle(entry.panel)
+	end
+end
+
+-- Wide: one labelled button per row. Compact: a grid of square tiles (bigger touch targets).
+local function buildMenu(isCompact: boolean): Frame
+	local menuSize
+	if isCompact then
+		local rows = math.ceil(#MENU_BUTTONS / MENU_TILE_COLUMNS)
+		menuSize = Vector2.new(
+			MENU_TILE_COLUMNS * MENU_TILE_SIZE + (MENU_TILE_COLUMNS - 1) * MENU_GAP,
+			rows * MENU_TILE_SIZE + (rows - 1) * MENU_GAP
+		)
+	else
+		menuSize = Vector2.new(MENU_ROW_SIZE.X, #MENU_BUTTONS * MENU_ROW_SIZE.Y + (#MENU_BUTTONS - 1) * MENU_GAP)
+	end
+	local arrangement = if isCompact
+		then Components.create("UIGridLayout", {
+			CellSize = UDim2.fromOffset(MENU_TILE_SIZE, MENU_TILE_SIZE),
+			CellPadding = UDim2.fromOffset(MENU_GAP, MENU_GAP),
+			FillDirectionMaxCells = MENU_TILE_COLUMNS,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		})
+		else Components.create("UIListLayout", { Padding = UDim.new(0, MENU_GAP), SortOrder = Enum.SortOrder.LayoutOrder })
+	local frame = Components.create("Frame", {
 		Name = "Menu",
-		Size = UDim2.fromOffset(160, #MENU_BUTTONS * 64),
-		Position = UDim2.new(0, 16, 0.48, 0),
-		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(menuSize.X, menuSize.Y),
+		Position = if isCompact then UDim2.fromOffset(EDGE, EDGE) else UDim2.new(0, 16, 0.48, 0),
+		AnchorPoint = if isCompact then Vector2.zero else Vector2.new(0, 0.5),
 		BackgroundTransparency = 1,
 		Parent = screenGui,
-	}, {
-		Components.create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
-	Components.adaptiveScale(column)
+	}, { arrangement })
+	Components.adaptiveScale(frame)
 	for order, entry in MENU_BUTTONS do
 		local button = Components.button({
 			text = entry.text,
 			icon = entry.icon,
 			color = entry.color,
-			size = UDim2.fromOffset(160, 56),
+			size = UDim2.fromOffset(MENU_ROW_SIZE.X, MENU_ROW_SIZE.Y),
 			layoutOrder = order,
-			parent = column,
+			isTile = isCompact,
+			parent = frame,
 			onClick = function()
-				if entry.onClick then
-					entry.onClick()
-				elseif entry.panel then
-					UIManager.toggle(entry.panel)
-				end
+				onMenuEntryClicked(entry)
 			end,
 		})
 		badges[entry.key] = Components.badge(button)
 	end
+	return frame
 end
 
-local function buildMoney(screenGui: ScreenGui)
-	local container = Components.create("Frame", {
+local function buildMoney()
+	moneyContainer = Components.create("Frame", {
 		Name = "Money",
-		Size = UDim2.fromOffset(340, 100),
-		Position = UDim2.new(0, 16, 1, -16),
-		AnchorPoint = Vector2.new(0, 1),
+		Size = UDim2.fromOffset(MONEY_SIZE.X, MONEY_SIZE.Y),
 		BackgroundTransparency = 1,
 		Parent = screenGui,
 	})
-	Components.adaptiveScale(container)
-	Components.icon("Money", { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(0, 0), Parent = container })
+	Components.adaptiveScale(moneyContainer)
+	Components.icon("Money", { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(0, 0), Parent = moneyContainer })
 	moneyLabel = Components.label({
 		Name = "Amount",
 		Text = "$0",
@@ -131,7 +182,7 @@ local function buildMoney(screenGui: ScreenGui)
 		Position = UDim2.fromOffset(70, 2),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Theme.MONEY,
-		Parent = container,
+		Parent = moneyContainer,
 	})
 	incomeLabel = Components.label({
 		Name = "Income",
@@ -140,87 +191,79 @@ local function buildMoney(screenGui: ScreenGui)
 		Position = UDim2.fromOffset(74, 64),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Theme.YELLOW,
-		Parent = container,
+		Parent = moneyContainer,
 	})
 end
 
-local function buildEventTimer(screenGui: ScreenGui)
-	eventLabel = Components.label({
-		Name = "EventTimer",
-		Text = "",
-		Size = UDim2.fromOffset(380, 44),
-		Position = UDim2.new(1, -16, 1, -16),
-		AnchorPoint = Vector2.new(1, 1),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Parent = screenGui,
-	})
-	Components.adaptiveScale(eventLabel)
-end
-
-local function buildGiftButton(screenGui: ScreenGui)
-	-- Wrapper carries the adaptive scale; the button's own UIScale is its press effect.
-	local wrapper = Components.create("Frame", {
-		Name = "GiftWrapper",
-		Size = UDim2.fromOffset(150, 60),
-		Position = UDim2.new(1, -16, 0.38, 0),
+-- Event timer, gift, music and fusion timer stacked on the right, right-aligned.
+local function buildSideColumn()
+	local height = EVENT_LABEL_HEIGHT + GIFT_SIZE.Y + MUSIC_SIZE.Y + FUSION_LABEL_SIZE.Y + 3 * SIDE_GAP
+	sideColumn = Components.create("Frame", {
+		Name = "SideColumn",
+		Size = UDim2.fromOffset(SIDE_COLUMN_WIDTH, height),
+		Position = UDim2.new(1, -EDGE, 0.45, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		BackgroundTransparency = 1,
 		Parent = screenGui,
+	}, {
+		Components.create("UIListLayout", {
+			Padding = UDim.new(0, SIDE_GAP),
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 	})
-	Components.adaptiveScale(wrapper)
+	Components.adaptiveScale(sideColumn)
+
+	eventLabel = Components.label({
+		Name = "EventTimer",
+		Text = "",
+		Size = UDim2.fromOffset(SIDE_COLUMN_WIDTH, EVENT_LABEL_HEIGHT),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		LayoutOrder = 1,
+		Parent = sideColumn,
+	})
+
 	giftButton = Components.button({
 		text = "",
 		icon = "Gift",
 		color = Theme.CYAN,
-		size = UDim2.fromScale(1, 1),
-		parent = wrapper,
+		size = UDim2.fromOffset(GIFT_SIZE.X, GIFT_SIZE.Y),
+		layoutOrder = 2,
+		parent = sideColumn,
 		onClick = function()
 			UIManager.open("Rewards")
 		end,
 	})
 	badges.Gift = Components.badge(giftButton)
-end
 
-local function buildMusicButton(screenGui: ScreenGui)
-	local wrapper = Components.create("Frame", {
-		Name = "MusicWrapper",
-		Size = UDim2.fromOffset(150, 52),
-		Position = UDim2.new(1, -16, 0.38, 72),
-		AnchorPoint = Vector2.new(1, 0.5),
-		BackgroundTransparency = 1,
-		Parent = screenGui,
-	})
-	Components.adaptiveScale(wrapper)
 	local musicButton = Components.button({
 		text = "",
 		color = Theme.PURPLE,
-		size = UDim2.fromScale(1, 1),
-		parent = wrapper,
+		size = UDim2.fromOffset(MUSIC_SIZE.X, MUSIC_SIZE.Y),
+		layoutOrder = 3,
+		parent = sideColumn,
 		onClick = function()
 			SoundController.setMusicEnabled(not SoundController.isMusicEnabled())
 		end,
 	})
-	local function refresh(isEnabled: boolean)
+	local function refreshMusic(isEnabled: boolean)
 		Components.setButtonText(musicButton, if isEnabled then "🎵 Music ON" else "🔇 Music OFF")
 		Components.setButtonColor(musicButton, if isEnabled then Theme.PURPLE else Theme.GREY)
 	end
-	SoundController.musicToggled:connect(refresh)
-	refresh(SoundController.isMusicEnabled())
-end
+	SoundController.musicToggled:connect(refreshMusic)
+	refreshMusic(SoundController.isMusicEnabled())
 
-local function buildFusionTimer(screenGui: ScreenGui)
 	fusionLabel = Components.label({
 		Name = "FusionTimer",
 		Text = "",
-		Size = UDim2.fromOffset(240, 34),
-		Position = UDim2.new(1, -16, 0.38, 124),
-		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(FUSION_LABEL_SIZE.X, FUSION_LABEL_SIZE.Y),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.FUSION,
 		Visible = false,
-		Parent = screenGui,
+		LayoutOrder = 4,
+		Parent = sideColumn,
 	})
-	Components.adaptiveScale(fusionLabel)
 end
 
 local function updateFusionTimer()
@@ -240,12 +283,11 @@ local function updateFusionTimer()
 	end
 end
 
-local function buildHeldHint(screenGui: ScreenGui)
+local function buildHeldHint()
 	heldHint = Components.label({
 		Name = "HeldHint",
 		Text = "",
-		Size = UDim2.fromOffset(620, 32),
-		Position = UDim2.new(0.5, 0, 1, -96),
+		Size = UDim2.fromOffset(HELD_HINT_SIZE.X, HELD_HINT_SIZE.Y),
 		AnchorPoint = Vector2.new(0.5, 1),
 		Visible = false,
 		Parent = screenGui,
@@ -333,15 +375,52 @@ local function updateHeldHint(state)
 	end
 end
 
+-- Places every HUD piece for the current screen; rebuilds the menu when the mode changes.
+local function applyLayout()
+	local isCompact = Layout.isCompact()
+	if isCompact ~= isCompactLayout then
+		isCompactLayout = isCompact
+		if menuFrame then
+			menuFrame:Destroy()
+		end
+		menuFrame = buildMenu(isCompact)
+		local state = StateController.get()
+		if state then
+			updateBadges(state)
+		end
+	end
+
+	if isCompact then
+		moneyContainer.AnchorPoint = Vector2.new(0.5, 1)
+		moneyContainer.Position = UDim2.new(0.5, 0, 1, -EDGE)
+	else
+		moneyContainer.AnchorPoint = Vector2.new(0, 1)
+		moneyContainer.Position = UDim2.new(0, 16, 1, -16)
+	end
+	-- Compact: the hint sits right above the money (both bottom-centre).
+	local moneyHeight = MONEY_SIZE.Y * Layout.fitScale(MONEY_SIZE, 8)
+	local hintBottom = if isCompact then EDGE + moneyHeight + 4 else 96
+	heldHint.Position = UDim2.new(0.5, 0, 1, -hintBottom)
+
+	-- Compact screens: windows open beside the menu (so it stays usable) and cover the
+	-- rest of the HUD, which is hidden meanwhile instead of peeking out behind them.
+	local menu = menuFrame :: Frame
+	local menuScale = menu:FindFirstChildOfClass("UIScale")
+	local menuRight = EDGE + menu.Size.X.Offset * (if menuScale then menuScale.Scale else 1) + MENU_GAP
+	Layout.setReserve("Left", "HudMenu", if isCompact then menuRight else 0)
+	local isCoveredByWindow = isCompact and UIManager.isAnyOpen()
+	sideColumn.Visible = not isCoveredByWindow
+	moneyContainer.Visible = not isCoveredByWindow
+end
+
 function Hud.start()
-	local screenGui = Components.screenGui("Hud", 1)
-	buildMenu(screenGui)
-	buildMoney(screenGui)
-	buildEventTimer(screenGui)
-	buildGiftButton(screenGui)
-	buildMusicButton(screenGui)
-	buildHeldHint(screenGui)
-	buildFusionTimer(screenGui)
+	screenGui = Components.screenGui("Hud", 1)
+	buildMoney()
+	buildSideColumn()
+	buildHeldHint()
+	applyLayout()
+	Layout.changed:connect(applyLayout)
+	UIManager.changed:connect(applyLayout)
 
 	StateController.moneyChanged:connect(updateMoney)
 	StateController.observe(function(state)
