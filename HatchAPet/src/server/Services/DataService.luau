@@ -58,7 +58,7 @@ local function createDefaultData()
 		daily = { streak = 0, lastClaimAt = 0 },
 		redeemedCodes = {},
 		quests = { day = 0, entries = {} },
-		stats = { Spins = 0, Hatches = 0, DnaBought = 0, RareHatches = 0, MoneyCollected = 0, Fusions = 0, Trades = 0, BoothSales = 0 },
+		stats = { Spins = 0, Hatches = 0, DnaBought = 0, RareHatches = 0, MoneyCollected = 0, Fusions = 0, Trades = 0, BoothSales = 0, IncubatorHelps = 0 },
 		-- Fusion Machine: `active` is false or { parents, result, cost, startedAt, readyAt }.
 		-- The parents live here (not in pets) while fusing, so nothing is lost on leave.
 		fusion = { active = false, bestTier = 0 },

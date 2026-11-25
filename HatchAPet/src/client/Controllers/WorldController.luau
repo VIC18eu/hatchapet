@@ -3,7 +3,8 @@
 	  - pets wander and hop inside their pen, flap wings, wag tails, floaters bob
 	  - rainbow / aura modifier animation
 	  - DNA machine helix and incubator capsules spin
-	  - prompts on other players' plots are hidden
+	  - prompts on other players' plots are hidden, except incubator help prompts
+	    (shown to visitors while an incubator can still be helped)
 ]]
 
 local Players = game:GetService("Players")
@@ -24,6 +25,7 @@ local CAPSULE_SPIN_SPEED = 1.2
 -- Incubator labels: readable across your own plot, only up close on other plots.
 local OWN_LABEL_DISTANCE = 150
 local VISITED_LABEL_DISTANCE = 45
+local HELP_PROMPT_NAME = "HelpPrompt"
 
 -- Pet idle animation: wings flap, fins paddle, tails wag, floaters bob.
 local WING_SPEED = 7
@@ -92,25 +94,79 @@ end
 
 -- Prompts -------------------------------------------------------------------------
 
+-- The incubator model a help prompt belongs to (it carries State / Helped attributes).
+local function getIncubatorOf(prompt: ProximityPrompt): Instance?
+	local current = prompt.Parent
+	while current and current ~= plotsFolder do
+		if current:GetAttribute("IncubatorNumber") then
+			return current
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+--[[
+	Help prompts are the visitors' prompts: shown on other players' plots while the
+	incubator is incubating and nobody helped it yet. Every other plot prompt is the
+	owner's only.
+]]
+local function refreshPrompt(plot: Instance, prompt: ProximityPrompt)
+	if prompt.Name ~= HELP_PROMPT_NAME then
+		prompt.Enabled = isOwnPlot(plot)
+		return
+	end
+	local incubator = getIncubatorOf(prompt)
+	local hasOwner = (plot:GetAttribute("OwnerUserId") or 0) ~= 0
+	prompt.Enabled = incubator ~= nil
+		and hasOwner
+		and not isOwnPlot(plot)
+		and incubator:GetAttribute("State") == "Incubating"
+		and incubator:GetAttribute("Helped") ~= true
+end
+
+local function watchHelpPrompt(plot: Instance, prompt: ProximityPrompt)
+	local incubator = getIncubatorOf(prompt)
+	if incubator then
+		for _, attributeName in { "State", "Helped" } do
+			incubator:GetAttributeChangedSignal(attributeName):Connect(function()
+				refreshPrompt(plot, prompt)
+			end)
+		end
+	end
+	refreshPrompt(plot, prompt)
+end
+
 local function refreshPlotPrompts(plot: Instance)
-	local isEnabled = isOwnPlot(plot)
+	local isOwn = isOwnPlot(plot)
 	for _, descendant in plot:GetDescendants() do
 		if descendant:IsA("ProximityPrompt") then
-			descendant.Enabled = isEnabled
+			refreshPrompt(plot, descendant)
 		elseif descendant:IsA("BillboardGui") and descendant.Name == "StatusBillboard" then
-			descendant.MaxDistance = if isEnabled then OWN_LABEL_DISTANCE else VISITED_LABEL_DISTANCE
+			descendant.MaxDistance = if isOwn then OWN_LABEL_DISTANCE else VISITED_LABEL_DISTANCE
 		end
 	end
 end
 
 local function watchPlotPrompts(plot: Instance)
+	for _, descendant in plot:GetDescendants() do
+		if descendant:IsA("ProximityPrompt") and descendant.Name == HELP_PROMPT_NAME then
+			watchHelpPrompt(plot, descendant)
+		end
+	end
 	refreshPlotPrompts(plot)
 	plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
 		refreshPlotPrompts(plot)
 	end)
+	-- Streaming brings parts (and their prompts) in as the player walks around.
 	plot.DescendantAdded:Connect(function(descendant)
-		if descendant:IsA("ProximityPrompt") then
-			descendant.Enabled = isOwnPlot(plot)
+		if not descendant:IsA("ProximityPrompt") then
+			return
+		end
+		if descendant.Name == HELP_PROMPT_NAME then
+			watchHelpPrompt(plot, descendant)
+		else
+			refreshPrompt(plot, descendant)
 		end
 	end)
 end

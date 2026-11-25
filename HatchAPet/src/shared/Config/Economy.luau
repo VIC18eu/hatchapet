@@ -28,6 +28,10 @@ local Economy = {
 		[6] = 250_000_000,
 		[7] = 5_000_000_000,
 	},
+	-- Other players can help an incubating DNA once, cutting this share of its total time.
+	INCUBATOR_HELP_TIME_REDUCTION = 0.25,
+	-- The helper must stand this close to the incubator (server-side check).
+	INCUBATOR_HELP_MAX_DISTANCE = 20,
 
 	LUCK_MAX_LEVEL = 10,
 	LUCK_BASE_COST = 2_500,

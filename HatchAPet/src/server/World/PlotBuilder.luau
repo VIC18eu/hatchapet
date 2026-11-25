@@ -17,6 +17,7 @@ local GLASS = Color3.fromRGB(190, 240, 255)
 local FENCE_POST_SPACING = 4
 local FENCE_HEIGHT = 3.2
 local GATE_WIDTH = 6
+local HELP_PROMPT_NAME = "HelpPrompt"
 
 export type IncubatorHandle = {
 	number: number,
@@ -26,6 +27,7 @@ export type IncubatorHandle = {
 	capsule: BasePart,
 	pad: BasePart,
 	prompt: ProximityPrompt,
+	helpPrompt: ProximityPrompt,
 	label: TextLabel,
 }
 
@@ -113,6 +115,27 @@ local function buildOwnerSign(plotCFrame: CFrame, color: Color3, parent: Instanc
 	return WorldParts.surfaceLabel(board, Enum.NormalId.Front, "Empty Plot")
 end
 
+--[[
+	Prompt that lets visitors help an incubator (IncubatorService). Only visitors ever
+	see it (WorldController). Created at runtime when a saved plot predates it, so old
+	saved maps keep working without a rebuild.
+]]
+local function getOrCreateHelpPrompt(base: BasePart, number: number): ProximityPrompt
+	local existing = base:FindFirstChild(HELP_PROMPT_NAME)
+	if existing and existing:IsA("ProximityPrompt") then
+		return existing
+	end
+	local prompt = WorldParts.prompt(base, {
+		name = HELP_PROMPT_NAME,
+		actionText = `Help (-{math.round(Economy.INCUBATOR_HELP_TIME_REDUCTION * 100)}% time)`,
+		objectText = `Incubator {number}`,
+		holdDuration = 0.5,
+		maxDistance = 12,
+	})
+	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	return prompt
+end
+
 local function buildIncubator(plotCFrame: CFrame, number: number, color: Color3, parent: Instance): IncubatorHandle
 	local model = WorldParts.model(`Incubator{number}`, parent)
 	model:SetAttribute("IncubatorNumber", number)
@@ -166,6 +189,7 @@ local function buildIncubator(plotCFrame: CFrame, number: number, color: Color3,
 	})
 
 	local prompt = WorldParts.prompt(base, { name = "IncubatorPrompt", actionText = "Locked", objectText = `Incubator {number}`, maxDistance = 12 })
+	local helpPrompt = getOrCreateHelpPrompt(base, number)
 	local label = WorldParts.billboardLabel(dome, {
 		name = "StatusBillboard",
 		text = "",
@@ -185,6 +209,7 @@ local function buildIncubator(plotCFrame: CFrame, number: number, color: Color3,
 		capsule = capsule,
 		pad = pad,
 		prompt = prompt,
+		helpPrompt = helpPrompt,
 		label = label,
 	}
 end
@@ -456,7 +481,17 @@ local function adoptIncubator(incubatorsFolder: Instance, number: number): Incub
 	if not (base and dome and capsule and pad and prompt and label) then
 		return nil
 	end
-	return { number = number, model = model, base = base, dome = dome, capsule = capsule, pad = pad, prompt = prompt, label = label }
+	return {
+		number = number,
+		model = model,
+		base = base,
+		dome = dome,
+		capsule = capsule,
+		pad = pad,
+		prompt = prompt,
+		helpPrompt = getOrCreateHelpPrompt(base, number),
+		label = label,
+	}
 end
 
 --[[

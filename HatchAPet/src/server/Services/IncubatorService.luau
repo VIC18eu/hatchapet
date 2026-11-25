@@ -5,8 +5,12 @@
 	Incubator 1 (the leftmost) is free. Any locked incubator can be bought, in any
 	order; the price depends only on how many the player already owns.
 
+	Other players visiting the plot can help an incubating DNA once ("HelpPrompt"):
+	it cuts Economy.INCUBATOR_HELP_TIME_REDUCTION of its total incubation time. The
+	helper is stored on the slot, so each DNA (each future pet) is helped at most once.
+
 	data.unlockedIncubators["N"] = true
-	data.incubators["N"] = { petId, startedAt, readyAt }   (unix seconds)
+	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy? }   (unix seconds, UserId)
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -97,7 +101,8 @@ local function renderIncubator(handle, data, plotColor: Color3)
 		local species = Pets.get(slot.petId)
 		local rarity = PetMath.getRarityOf(slot.petId)
 		local remaining = slot.readyAt - os.time()
-		handle.label.Text = `<font color="#{rarity.color:ToHex()}">{species.displayName}</font>\n⏳ {NumberFormat.duration(remaining)}`
+		local helpedMark = if slot.helpedBy then " 🤝" else ""
+		handle.label.Text = `<font color="#{rarity.color:ToHex()}">{species.displayName}</font>\n⏳ {NumberFormat.duration(remaining)}{helpedMark}`
 		handle.prompt.ActionText = "⚡ Hatch now"
 	else
 		local species = Pets.get(slot.petId)
@@ -106,6 +111,8 @@ local function renderIncubator(handle, data, plotColor: Color3)
 	end
 	handle.model:SetAttribute("State", state)
 	handle.model:SetAttribute("ReadyAt", if slot then slot.readyAt else 0)
+	-- Visitors only see the help prompt while this is false (WorldController).
+	handle.model:SetAttribute("Helped", slot ~= nil and slot.helpedBy ~= nil)
 end
 
 local function renderPlayer(player: Player)
@@ -126,6 +133,7 @@ local function resetPlotVisuals(plot)
 		handle.label.Text = ""
 		handle.prompt.ActionText = "Locked"
 		handle.model:SetAttribute("State", "Locked")
+		handle.model:SetAttribute("Helped", false)
 	end
 end
 
@@ -234,6 +242,48 @@ local function onPromptTriggered(plot, number: number, player: Player)
 	end
 end
 
+local function isNearIncubator(player: Player, handle): boolean
+	local character = player.Character
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+	if not rootPart or not rootPart:IsA("BasePart") then
+		return false
+	end
+	return (rootPart.Position - handle.base.Position).Magnitude <= Economy.INCUBATOR_HELP_MAX_DISTANCE
+end
+
+-- A visitor helps the plot owner's incubating DNA: once per DNA, never by the owner.
+local function help(plot, handle, helper: Player)
+	local owner = services.PlotService.getOwner(plot)
+	if not owner or owner == helper then
+		return
+	end
+	local ownerData = services.DataService.get(owner)
+	local helperData = services.DataService.get(helper)
+	if not ownerData or not helperData or getState(ownerData, handle.number) ~= "Incubating" then
+		return
+	end
+	local slot = getSlot(ownerData, handle.number)
+	if slot.helpedBy then
+		services.StateService.notify(helper, "This incubator was already helped!", "info")
+		return
+	end
+	if not isNearIncubator(helper, handle) then
+		return
+	end
+
+	local totalSeconds = slot.readyAt - slot.startedAt
+	local savedSeconds = math.max(1, math.floor(totalSeconds * Economy.INCUBATOR_HELP_TIME_REDUCTION))
+	slot.helpedBy = helper.UserId
+	slot.readyAt = math.max(os.time(), slot.readyAt - savedSeconds)
+	helperData.stats.IncubatorHelps += 1
+
+	local savedText = NumberFormat.duration(savedSeconds)
+	services.StateService.notify(helper, `You helped {owner.DisplayName}'s incubator! (-{savedText}) 🤝`, "success")
+	services.StateService.notify(owner, `{helper.DisplayName} helped your incubator! (-{savedText}) 🤝`, "success")
+	services.StateService.markDirty(owner)
+	renderPlayer(owner)
+end
+
 function IncubatorService.init(registry)
 	services = registry
 	Remotes.getFunction("BuyIncubator").OnServerInvoke = function(player, number)
@@ -247,6 +297,9 @@ function IncubatorService.start()
 		for _, handle in plot.incubators do
 			handle.prompt.Triggered:Connect(function(player)
 				onPromptTriggered(plot, handle.number, player)
+			end)
+			handle.helpPrompt.Triggered:Connect(function(player)
+				help(plot, handle, player)
 			end)
 		end
 	end
