@@ -9,6 +9,7 @@
 local GOLD_COLOR = Color3.fromRGB(255, 196, 40)
 local GOLD_DARK = Color3.fromRGB(220, 150, 20)
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
+local ELECTRIC_COLOR = Color3.fromRGB(255, 236, 70)
 local SHINY_SHELL_NAME = "ShinyShell"
 local SHINY_SHELL_PADDING = 0.4
 -- Pets up to this size (studs) keep the original sparkle look; bigger ones scale it up.
@@ -176,6 +177,49 @@ function ModifierEffects.applyAura(model: Model, auraColor: Color3)
 	model:SetAttribute("HasAura", true)
 end
 
+-- Electrified (Storm mutation): yellow sparks crackle around the pet.
+function ModifierEffects.applyElectrified(model: Model)
+	local boundsCFrame, boundsSize = model:GetBoundingBox()
+	local sizeFactor = math.clamp(math.max(boundsSize.X, boundsSize.Y, boundsSize.Z) / SHINY_REFERENCE_SIZE, 1, SHINY_MAX_SIZE_FACTOR)
+	local shell = Instance.new("Part")
+	shell.Name = "ElectricShell"
+	shell.Size = boundsSize
+	shell.CFrame = boundsCFrame
+	shell.Transparency = 1
+	shell.Anchored = true
+	shell.CanCollide = false
+	shell.CanTouch = false
+	shell.CanQuery = false
+	shell.CastShadow = false
+	shell.Massless = true
+	shell.Parent = model
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "ElectricSparks"
+	sparks.Texture = SPARKLE_TEXTURE
+	sparks.LightEmission = 1
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 200), ELECTRIC_COLOR)
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5 * sizeFactor ^ 0.5),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Lifetime = NumberRange.new(0.12, 0.3)
+	sparks.Rate = 8 * sizeFactor
+	sparks.Speed = NumberRange.new(4, 8)
+	sparks.Shape = Enum.ParticleEmitterShape.Box
+	sparks.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	sparks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	sparks.Parent = shell
+
+	local light = Instance.new("PointLight")
+	light.Name = "ElectricLight"
+	light.Color = ELECTRIC_COLOR
+	light.Brightness = 1
+	light.Range = 6 + (sizeFactor - 1) * 2
+	light.Parent = shell
+	model:SetAttribute("IsElectrified", true)
+end
+
 function ModifierEffects.apply(model: Model, modifiers: { [string]: boolean }, auraColor: Color3)
 	-- Gold first so Shiny's reflectance boost applies on top of the gold material.
 	if modifiers.Gold then
@@ -189,6 +233,9 @@ function ModifierEffects.apply(model: Model, modifiers: { [string]: boolean }, a
 	end
 	if modifiers.Aura then
 		ModifierEffects.applyAura(model, auraColor)
+	end
+	if modifiers.Electrified then
+		ModifierEffects.applyElectrified(model)
 	end
 end
 

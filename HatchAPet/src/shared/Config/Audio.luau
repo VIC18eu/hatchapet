@@ -40,7 +40,13 @@ return table.freeze({
 		HatchRare = sound(9041792228, 0.7),
 		Announcement = sound(81975878080511, 0.5),
 		TutorialStep = sound(124959903033615, 0.55),
+		Thunder = sound(139319051979882, 0.55),
+		Zap = sound(9114277757, 0.4),
+		PinataHit = sound(88442833509532, 0.5, 0.8),
 	},
+
+	-- Looping ambience while a weather event runs (WeatherController).
+	RAIN_LOOP = sound(1516791621, 0.3),
 
 	-- Bell played when the DNA machine reveals a pet, by rarity order (1 = Common).
 	-- Rarities above the last entry reuse it.

@@ -1,6 +1,7 @@
 --[[
-	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain, Hatch Rush) plus
-	the admin server boost.
+	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain, Hatch Rush, Storm)
+	plus the admin server boost. Weather events also unlock their mutation
+	(Config/Modifiers eventId) and change the sky on clients (WeatherController).
 
 	State is published as workspace attributes so every client can show the timer:
 	  EventId, EventEndsAt, NextEventAt  (server-synced unix time, see GetServerTimeNow)
@@ -114,6 +115,11 @@ end
 function EventService.getModifierChanceMultiplier(): number
 	local eventMultiplier = if activeEvent then activeEvent.modifierChanceMultiplier else 1
 	return eventMultiplier * (if boost then boost.modifierChanceMultiplier else 1)
+end
+
+-- Id of the running event, or nil (weather mutations need their event).
+function EventService.getActiveEventId(): string?
+	return if activeEvent then activeEvent.id else nil
 end
 
 -- Incubators of every player in this server count down this many times faster.

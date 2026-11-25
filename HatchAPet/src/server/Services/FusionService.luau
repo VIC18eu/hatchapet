@@ -323,7 +323,7 @@ function FusionService.claimFusion(player: Player, slotIndex: number): (boolean,
 	end
 
 	local result = active.result
-	local mutations = FusionGenetics.rollMutations(result.modifiers, getMutationLuck(player), random)
+	local mutations = FusionGenetics.rollMutations(result.modifiers, getMutationLuck(player), random, services.EventService.getActiveEventId())
 	local modifiers = table.clone(result.modifiers)
 	for _, modifierId in mutations do
 		modifiers[modifierId] = true

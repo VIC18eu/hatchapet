@@ -1,6 +1,10 @@
 --[[
 	Modifiers are rolled independently when a pet hatches, so a single pet can carry
-	several of them. Income multipliers stack multiplicatively (all four = x2000).
+	several of them. Income multipliers stack multiplicatively (Shiny to Aura = x2000).
+
+	Weather mutations (`eventId` set) can only appear while that server event runs, on a
+	hatch or when a fusion is collected. Their power is an ability, not income: the
+	Electrified mutation calls lightning on the pet (Config/Traits LIGHTNING).
 ]]
 
 export type Modifier = {
@@ -10,6 +14,9 @@ export type Modifier = {
 	incomeMultiplier: number,
 	color: Color3,
 	isAnnounced: boolean,
+	-- Only rolled while this server event (Config/Events) is running.
+	eventId: string?,
+	description: string?,
 }
 
 local MODIFIER_LIST: { Modifier } = {
@@ -45,6 +52,16 @@ local MODIFIER_LIST: { Modifier } = {
 		color = Color3.fromRGB(120, 255, 240),
 		isAnnounced = true,
 	},
+	{
+		id = "Electrified",
+		displayName = "Electrified",
+		chance = 1 / 40,
+		incomeMultiplier = 1,
+		color = Color3.fromRGB(255, 236, 70),
+		isAnnounced = true,
+		eventId = "Storm",
+		description = "Lightning strikes it now and then for 1 min of its income. Way more during Storms!",
+	},
 }
 
 local modifiersById: { [string]: Modifier } = {}
@@ -56,6 +73,11 @@ local Modifiers = {
 	List = MODIFIER_LIST,
 	ById = modifiersById,
 }
+
+-- Whether `modifier` can be rolled right now (weather mutations need their event).
+function Modifiers.isAvailable(modifier: Modifier, activeEventId: string?): boolean
+	return modifier.eventId == nil or modifier.eventId == activeEventId
+end
 
 function Modifiers.get(modifierId: string): Modifier
 	local modifier = modifiersById[modifierId]

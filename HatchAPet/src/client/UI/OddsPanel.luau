@@ -34,6 +34,20 @@ local function getLuckFactor(): number
 	return if state and state.luckFactor then state.luckFactor else 1
 end
 
+local function getActiveEventId(): string?
+	local eventId = workspace:GetAttribute("EventId")
+	return if type(eventId) == "string" and eventId ~= "" then eventId else nil
+end
+
+-- "Electrified (STORM only)" for weather mutations, "Gold (x4 money)" otherwise.
+local function describeModifier(modifier): string
+	if modifier.eventId then
+		local serverEvent = Events.ById[modifier.eventId]
+		return `{modifier.displayName} ({if serverEvent then serverEvent.displayName else modifier.eventId} only)`
+	end
+	return `{modifier.displayName} (x{modifier.incomeMultiplier} money)`
+end
+
 local function getEventModifierMultiplier(): number
 	local serverEvent = Events.ById[workspace:GetAttribute("EventId") or ""]
 	return if serverEvent then serverEvent.modifierChanceMultiplier else 1
@@ -124,8 +138,8 @@ end
 local function addHatchRolls(modifierMultiplier: number)
 	addRow("EVERY HATCH ALSO ROLLS", "", { isHeader = true, color = Theme.CYAN })
 	addNote("Modifiers (each rolled separately, a pet can get several):")
-	for _, entry in Odds.getModifierOdds(modifierMultiplier) do
-		addRow(`{entry.modifier.displayName} (x{entry.modifier.incomeMultiplier} money)`, Odds.formatPercent(entry.chance), { indent = 10 })
+	for _, entry in Odds.getModifierOdds(modifierMultiplier, getActiveEventId()) do
+		addRow(describeModifier(entry.modifier), Odds.formatPercent(entry.chance), { indent = 10 })
 	end
 	addNote("Size:")
 	for _, entry in Odds.getWeightOdds() do
@@ -174,8 +188,8 @@ function OddsPanel.showLuckBoost(passName: string, luckBonus: number)
 		addRow(entry.rarity.displayName, `{Odds.formatPercent(nowChances[rarityId])} -> {Odds.formatPercent(boostedChances[rarityId])}`, { indent = 4 })
 	end
 	addRow("HATCH MODIFIERS", "NOW -> WITH PASS", { isHeader = true, color = Theme.CYAN })
-	local nowModifiers = Odds.getModifierOdds(luckFactor * eventMultiplier)
-	for index, entry in Odds.getModifierOdds(boostedLuck * eventMultiplier) do
+	local nowModifiers = Odds.getModifierOdds(luckFactor * eventMultiplier, getActiveEventId())
+	for index, entry in Odds.getModifierOdds(boostedLuck * eventMultiplier, getActiveEventId()) do
 		addRow(entry.modifier.displayName, `{Odds.formatPercent(nowModifiers[index].chance)} -> {Odds.formatPercent(entry.chance)}`, { indent = 4 })
 	end
 	addNote(ROUNDING_NOTE)

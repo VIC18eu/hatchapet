@@ -14,6 +14,8 @@ export type ServerEvent = {
 	modifierChanceMultiplier: number,
 	-- Incubators count down this many times faster while the event runs.
 	hatchSpeedMultiplier: number,
+	-- Client weather while the event runs (WeatherController), or nil for none.
+	weather: string?,
 }
 
 local MINUTE = 60
@@ -62,6 +64,18 @@ local EVENT_LIST: { ServerEvent } = {
 		incomeMultiplier = 1,
 		modifierChanceMultiplier = 1,
 		hatchSpeedMultiplier = 2,
+	},
+	{
+		id = "Storm",
+		displayName = "STORM",
+		description = "Pets can hatch ELECTRIFIED! Lightning strikes way more often!",
+		durationSeconds = 8 * MINUTE,
+		color = Color3.fromRGB(255, 236, 70),
+		luckBonus = 0,
+		incomeMultiplier = 1,
+		modifierChanceMultiplier = 1,
+		hatchSpeedMultiplier = 1,
+		weather = "Storm",
 	},
 }
 

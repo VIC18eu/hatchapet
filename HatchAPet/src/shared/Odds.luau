@@ -46,11 +46,13 @@ function Odds.getDnaOdds(minimumRarityOrder: number, luckFactor: number): { Rari
 	return entries
 end
 
--- Chance of each modifier on one hatch (modifiers are rolled independently).
-function Odds.getModifierOdds(chanceMultiplier: number): { { modifier: Modifiers.Modifier, chance: number } }
+-- Chance of each modifier on one hatch (modifiers are rolled independently). Weather
+-- mutations are 0 unless their event is `activeEventId`.
+function Odds.getModifierOdds(chanceMultiplier: number, activeEventId: string?): { { modifier: Modifiers.Modifier, chance: number } }
 	local entries = {}
 	for _, modifier in Modifiers.List do
-		table.insert(entries, { modifier = modifier, chance = math.min(1, modifier.chance * chanceMultiplier) })
+		local chance = if Modifiers.isAvailable(modifier, activeEventId) then math.min(1, modifier.chance * chanceMultiplier) else 0
+		table.insert(entries, { modifier = modifier, chance = chance })
 	end
 	return entries
 end
