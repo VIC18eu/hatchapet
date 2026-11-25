@@ -14,6 +14,9 @@
 	  Stampede         - the Wild pets run fast (attribute "RushUntil", WorldController),
 	                     kick up dust, and the owner sees the payout
 	  Pinata / PinataHit / PinataBreak - confetti, wobble and popups
+	  Stardust / Lava / LavaCooled / Freeze - bursts where mutation pickups appear
+	  Shadow / ShadowPaid - a dark copy of a pen pet follows it, then pays out
+	  MeteorFall / MeteorHit / MeteorBreak / MeteorCrumble - the Meteor Shower in the hub
 ]]
 
 local Debris = game:GetService("Debris")
@@ -40,6 +43,10 @@ local STORK_ARC_HEIGHT = 9
 local STAR_FALL_HEIGHT = 80
 local STAR_FALL_OFFSET = 45
 local DUST_PUFFS_PER_RUNNER = 4
+local METEOR_FALL_HEIGHT = 160
+local METEOR_FALL_OFFSET = 120
+local SHADOW_OFFSET = Vector3.new(3.5, 0, 2)
+local SHADOW_FADE_SECONDS = 0.6
 
 local MONEY_COLOR = Color3.fromRGB(120, 255, 90)
 local GOLD_COLOR = Color3.fromRGB(255, 210, 60)
@@ -51,6 +58,13 @@ local FOAM_COLOR = Color3.fromRGB(225, 245, 255)
 local STAR_COLOR = Color3.fromRGB(255, 230, 110)
 local CRYSTAL_COLOR = Color3.fromRGB(120, 220, 255)
 local DUST_COLOR = Color3.fromRGB(196, 170, 120)
+local ASTRAL_COLOR = Color3.fromRGB(170, 160, 255)
+local LAVA_COLOR = Color3.fromRGB(255, 110, 30)
+local STEAM_COLOR = Color3.fromRGB(220, 220, 225)
+local ICE_COLOR = Color3.fromRGB(190, 235, 255)
+local SHADOW_COLOR = Color3.fromRGB(35, 15, 55)
+local METEOR_COLOR = Color3.fromRGB(255, 140, 60)
+local ROCK_COLOR = Color3.fromRGB(80, 70, 75)
 -- Popup colours for the `tone` of a PickupCollected effect.
 local TONE_COLORS: { [string]: Color3 } = {
 	money = MONEY_COLOR,
@@ -58,6 +72,7 @@ local TONE_COLORS: { [string]: Color3 } = {
 	crystal = CRYSTAL_COLOR,
 	ocean = WATER_COLOR,
 	star = STAR_COLOR,
+	ice = ICE_COLOR,
 }
 local CONFETTI_COLORS = {
 	Color3.fromRGB(255, 90, 160),
@@ -400,6 +415,187 @@ local function onStampede(payload, isOwner: boolean)
 	end
 end
 
+-- Weather mutation pickups -------------------------------------------------------------------
+
+local function burstAt(payload, colors: { Color3 }, count: number, power: number, size: number): Vector3?
+	local position = payload.position
+	if typeof(position) ~= "Vector3" or not isVisible(position) then
+		return nil
+	end
+	burst(position + Vector3.new(0, 0.5, 0), colors, count, power, size)
+	return position
+end
+
+local function onStardust(payload, _isOwner: boolean)
+	burstAt(payload, { ASTRAL_COLOR, Color3.new(1, 1, 1) }, 16, 12, 0.3)
+end
+
+local function onLava(payload, isOwner: boolean)
+	local position = burstAt(payload, { LAVA_COLOR, Color3.fromRGB(255, 200, 60) }, 14, 12, 0.35)
+	if position and isOwner and isAudible(position) then
+		SoundController.play("Zap", { playbackSpeed = 0.6 })
+	end
+end
+
+local function onLavaCooled(payload, _isOwner: boolean)
+	burstAt(payload, { STEAM_COLOR, Color3.new(1, 1, 1) }, 10, 6, 0.6)
+end
+
+local function onFreeze(payload, _isOwner: boolean)
+	burstAt(payload, { ICE_COLOR, Color3.new(1, 1, 1) }, 14, 10, 0.35)
+end
+
+-- Shadow: a dark copy of the target pet trails it for `seconds` -------------------------------
+
+-- Copies a pen pet model with only its visible parts, painted as a shadow.
+local function buildShadowCopy(source: Model): Model
+	local copy = source:Clone()
+	for _, descendant in copy:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanCollide = false
+			descendant.CanTouch = false
+			descendant.CanQuery = false
+			descendant.CastShadow = false
+			if descendant.Transparency < 1 then
+				descendant.Color = SHADOW_COLOR
+				descendant.Material = Enum.Material.SmoothPlastic
+				descendant.Reflectance = 0
+				descendant.Transparency = math.max(descendant.Transparency, 0.3)
+			end
+		elseif descendant:IsA("LuaSourceContainer") or descendant:IsA("BillboardGui") or descendant:IsA("ProximityPrompt")
+			or descendant:IsA("Light") or descendant:IsA("Highlight") or descendant:IsA("ParticleEmitter")
+		then
+			descendant:Destroy()
+		end
+	end
+	copy.Name = "ShadowCopy"
+	copy:SetAttribute("Uid", nil)
+	copy.Parent = effectsFolder
+	return copy
+end
+
+local function fadeShadowCopy(copy: Model)
+	for _, descendant in copy:GetDescendants() do
+		if descendant:IsA("BasePart") and descendant.Transparency < 1 then
+			TweenService:Create(descendant, TweenInfo.new(SHADOW_FADE_SECONDS), { Transparency = 1 }):Play()
+		end
+	end
+	Debris:AddItem(copy, SHADOW_FADE_SECONDS + 0.1)
+end
+
+local function onShadow(payload, _isOwner: boolean)
+	local target = if type(payload.targetUid) == "string" then findPetModel(payload.ownerUserId, payload.targetUid) else nil
+	if not target or not isVisible(target:GetPivot().Position) then
+		return
+	end
+	local copy = buildShadowCopy(target)
+	local endsAt = os.clock() + (tonumber(payload.seconds) or 60)
+	burst(target:GetPivot().Position, { SHADOW_COLOR, Color3.fromRGB(120, 70, 200) }, 14, 8, 0.5)
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		if not target.Parent or not copy.Parent or os.clock() >= endsAt then
+			connection:Disconnect()
+			if copy.Parent then
+				fadeShadowCopy(copy)
+			end
+			return
+		end
+		-- Mirror every move of the original pet, a little to its side.
+		copy:PivotTo(target:GetPivot() * CFrame.new(SHADOW_OFFSET))
+	end)
+end
+
+local function onShadowPaid(payload, isOwner: boolean)
+	if not isOwner then
+		return
+	end
+	local model = if type(payload.targetUid) == "string" then findPetModel(payload.ownerUserId, payload.targetUid) else nil
+	if model then
+		local top = getTopOf(model)
+		popup(top + Vector3.new(0, 2, 0), getMoneyText(payload.amount, "🌑"), Color3.fromRGB(190, 150, 255))
+		SoundController.play("Coins")
+	end
+end
+
+-- Meteor Shower --------------------------------------------------------------------------------
+
+local function onMeteorFall(payload, _isOwner: boolean)
+	local target = payload.position
+	if typeof(target) ~= "Vector3" then
+		return
+	end
+	local seconds = math.max(0.3, tonumber(payload.seconds) or 1.4)
+	local angle = random:NextNumber(0, math.pi * 2)
+	local start = target + Vector3.new(math.cos(angle) * METEOR_FALL_OFFSET, METEOR_FALL_HEIGHT, math.sin(angle) * METEOR_FALL_OFFSET)
+	local rock = effectPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 3.5, Color = METEOR_COLOR, Material = Enum.Material.Neon, Position = start })
+	local light = Instance.new("PointLight")
+	light.Color = METEOR_COLOR
+	light.Brightness = 5
+	light.Range = 40
+	light.Parent = rock
+
+	local startedAt = os.clock()
+	local lastTrailAt = 0
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local now = os.clock()
+		local progress = math.min(1, (now - startedAt) / seconds)
+		local position = start:Lerp(target, progress)
+		rock.Position = position
+		if now - lastTrailAt > 0.025 then
+			lastTrailAt = now
+			local trail = effectPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 2.4, Color = Color3.fromRGB(255, 200, 90), Material = Enum.Material.Neon, Position = position })
+			TweenService:Create(trail, TweenInfo.new(0.5), { Size = Vector3.one * 0.2, Transparency = 1, Color = Color3.fromRGB(90, 80, 80) }):Play()
+			Debris:AddItem(trail, 0.6)
+		end
+		if progress >= 1 then
+			connection:Disconnect()
+			rock:Destroy()
+			if isVisible(target) then
+				burst(target + Vector3.new(0, 1, 0), { METEOR_COLOR, ROCK_COLOR, Color3.fromRGB(255, 220, 120) }, 30, 26, 0.5)
+			end
+			if isAudible(target) then
+				SoundController.play("Thunder", { playbackSpeed = 1.3 })
+			end
+		end
+	end)
+end
+
+local function onMeteorHit(payload, _isOwner: boolean)
+	local position = payload.position
+	if typeof(position) ~= "Vector3" or not isVisible(position) then
+		return
+	end
+	burst(position + Vector3.new(0, 2, 0), { ROCK_COLOR, METEOR_COLOR }, 5, 12, 0.35)
+	if payload.hitterUserId == localPlayer.UserId then
+		popup(position + Vector3.new(random:NextNumber(-1, 1), 4, 0), getMoneyText(payload.amount, "☄️"), MONEY_COLOR)
+		SoundController.play("PinataHit", { playbackSpeed = random:NextNumber(0.55, 0.75) })
+	end
+end
+
+local function onMeteorBreak(payload, _isOwner: boolean)
+	local position = payload.position
+	if typeof(position) ~= "Vector3" then
+		return
+	end
+	if isVisible(position) then
+		burst(position + Vector3.new(0, 1.5, 0), { ROCK_COLOR, METEOR_COLOR, Color3.fromRGB(255, 220, 120) }, 40, 24, 0.5)
+	end
+	local reward = type(payload.rewards) == "table" and payload.rewards[tostring(localPlayer.UserId)]
+	if type(reward) == "table" then
+		popup(position + Vector3.new(0, 5, 0), getMoneyText(reward.money, "☄️"), GOLD_COLOR)
+		if (tonumber(reward.crystals) or 0) > 0 then
+			popup(position + Vector3.new(0, 3.5, 0), `+💎 {reward.crystals}`, CRYSTAL_COLOR)
+		end
+		SoundController.play("Coins")
+	end
+end
+
+local function onMeteorCrumble(payload, _isOwner: boolean)
+	burstAt(payload, { ROCK_COLOR, DUST_COLOR }, 16, 8, 0.45)
+end
+
 local function findPinataModel(ownerUserId: number, center: Vector3): Model?
 	local plot = findPlotOf(ownerUserId)
 	local drops = plot and plot:FindFirstChild("TraitDrops")
@@ -486,6 +682,16 @@ local HANDLERS: { [string]: (any, boolean) -> () } = {
 	StarFall = onStarFall,
 	PickupCollected = onPickupCollected,
 	Stampede = onStampede,
+	Stardust = onStardust,
+	Lava = onLava,
+	LavaCooled = onLavaCooled,
+	Freeze = onFreeze,
+	Shadow = onShadow,
+	ShadowPaid = onShadowPaid,
+	MeteorFall = onMeteorFall,
+	MeteorHit = onMeteorHit,
+	MeteorBreak = onMeteorBreak,
+	MeteorCrumble = onMeteorCrumble,
 	Pinata = onPinata,
 	PinataHit = onPinataHit,
 	PinataBreak = onPinataBreak,

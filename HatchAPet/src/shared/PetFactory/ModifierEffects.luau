@@ -9,7 +9,13 @@
 local GOLD_COLOR = Color3.fromRGB(255, 196, 40)
 local GOLD_DARK = Color3.fromRGB(220, 150, 20)
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
+local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 local ELECTRIC_COLOR = Color3.fromRGB(255, 236, 70)
+local ASTRAL_COLOR = Color3.fromRGB(150, 140, 255)
+local MOLTEN_COLOR = Color3.fromRGB(255, 120, 40)
+local FROZEN_COLOR = Color3.fromRGB(170, 225, 255)
+local SHADOW_COLOR = Color3.fromRGB(120, 70, 200)
+local FROZEN_SHELL_PADDING = 0.6
 local SHINY_SHELL_NAME = "ShinyShell"
 local SHINY_SHELL_PADDING = 0.4
 -- Pets up to this size (studs) keep the original sparkle look; bigger ones scale it up.
@@ -29,7 +35,7 @@ end
 local function getBodyParts(model: Model): { BasePart }
 	local parts = {}
 	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") and descendant.Transparency < 1 and descendant.Name ~= SHINY_SHELL_NAME then
+		if descendant:IsA("BasePart") and descendant.Transparency < 1 and descendant.Name ~= SHINY_SHELL_NAME and descendant.Name ~= "IceShell" then
 			table.insert(parts, descendant)
 		end
 	end
@@ -177,12 +183,13 @@ function ModifierEffects.applyAura(model: Model, auraColor: Color3)
 	model:SetAttribute("HasAura", true)
 end
 
--- Electrified (Storm mutation): yellow sparks crackle around the pet.
-function ModifierEffects.applyElectrified(model: Model)
+-- An invisible box around the pet that carries a weather mutation's particles and light.
+-- Returns the shell and how much bigger than a reference pet this one is.
+local function addEffectShell(model: Model, name: string): (Part, number)
 	local boundsCFrame, boundsSize = model:GetBoundingBox()
 	local sizeFactor = math.clamp(math.max(boundsSize.X, boundsSize.Y, boundsSize.Z) / SHINY_REFERENCE_SIZE, 1, SHINY_MAX_SIZE_FACTOR)
 	local shell = Instance.new("Part")
-	shell.Name = "ElectricShell"
+	shell.Name = name
 	shell.Size = boundsSize
 	shell.CFrame = boundsCFrame
 	shell.Transparency = 1
@@ -193,31 +200,151 @@ function ModifierEffects.applyElectrified(model: Model)
 	shell.CastShadow = false
 	shell.Massless = true
 	shell.Parent = model
+	return shell, sizeFactor
+end
 
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "ElectricSparks"
-	sparks.Texture = SPARKLE_TEXTURE
-	sparks.LightEmission = 1
-	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 200), ELECTRIC_COLOR)
-	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5 * sizeFactor ^ 0.5),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	sparks.Lifetime = NumberRange.new(0.12, 0.3)
-	sparks.Rate = 8 * sizeFactor
-	sparks.Speed = NumberRange.new(4, 8)
-	sparks.Shape = Enum.ParticleEmitterShape.Box
-	sparks.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
-	sparks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
-	sparks.Parent = shell
-
+local function addShellLight(shell: BasePart, color: Color3, brightness: number, sizeFactor: number)
 	local light = Instance.new("PointLight")
-	light.Name = "ElectricLight"
-	light.Color = ELECTRIC_COLOR
-	light.Brightness = 1
+	light.Name = "MutationLight"
+	light.Color = color
+	light.Brightness = brightness
 	light.Range = 6 + (sizeFactor - 1) * 2
 	light.Parent = shell
+end
+
+type EmitterOptions = {
+	name: string,
+	texture: string,
+	colors: ColorSequence,
+	size: number,
+	lifetime: NumberRange,
+	rate: number,
+	speed: NumberRange,
+	lightEmission: number,
+	acceleration: Vector3?,
+	transparency: NumberSequence?,
+	fromSurface: boolean?,
+}
+
+local function addShellEmitter(shell: BasePart, sizeFactor: number, options: EmitterOptions)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = options.name
+	emitter.Texture = options.texture
+	emitter.LightEmission = options.lightEmission
+	emitter.Color = options.colors
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, options.size * sizeFactor ^ 0.5),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Transparency = options.transparency or NumberSequence.new(0)
+	emitter.Lifetime = options.lifetime
+	emitter.Rate = options.rate * sizeFactor
+	emitter.Speed = options.speed
+	emitter.Acceleration = options.acceleration or Vector3.zero
+	emitter.Shape = Enum.ParticleEmitterShape.Box
+	if options.fromSurface ~= false then
+		emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		emitter.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	end
+	emitter.Parent = shell
+end
+
+-- Electrified (Storm mutation): yellow sparks crackle around the pet.
+function ModifierEffects.applyElectrified(model: Model)
+	local shell, sizeFactor = addEffectShell(model, "ElectricShell")
+	addShellEmitter(shell, sizeFactor, {
+		name = "ElectricSparks",
+		texture = SPARKLE_TEXTURE,
+		colors = ColorSequence.new(Color3.fromRGB(255, 255, 200), ELECTRIC_COLOR),
+		size = 0.5,
+		lifetime = NumberRange.new(0.12, 0.3),
+		rate = 8,
+		speed = NumberRange.new(4, 8),
+		lightEmission = 1,
+	})
+	addShellLight(shell, ELECTRIC_COLOR, 1, sizeFactor)
 	model:SetAttribute("IsElectrified", true)
+end
+
+-- Astral (Starry Night mutation): violet starlight twinkles around the pet.
+function ModifierEffects.applyAstral(model: Model)
+	local shell, sizeFactor = addEffectShell(model, "AstralShell")
+	addShellEmitter(shell, sizeFactor, {
+		name = "Starlight",
+		texture = SPARKLE_TEXTURE,
+		colors = ColorSequence.new(Color3.new(1, 1, 1), ASTRAL_COLOR),
+		size = 0.6,
+		lifetime = NumberRange.new(0.8, 1.4),
+		rate = 6,
+		speed = NumberRange.new(0.5, 1.5),
+		lightEmission = 1,
+	})
+	addShellLight(shell, ASTRAL_COLOR, 1.2, sizeFactor)
+end
+
+-- Molten (Heatwave mutation): embers rise off the pet and it glows orange.
+function ModifierEffects.applyMolten(model: Model)
+	local shell, sizeFactor = addEffectShell(model, "MoltenShell")
+	addShellEmitter(shell, sizeFactor, {
+		name = "Embers",
+		texture = SPARKLE_TEXTURE,
+		colors = ColorSequence.new(Color3.fromRGB(255, 220, 90), MOLTEN_COLOR),
+		size = 0.35,
+		lifetime = NumberRange.new(0.6, 1.2),
+		rate = 10,
+		speed = NumberRange.new(1, 3),
+		acceleration = Vector3.new(0, 6, 0),
+		lightEmission = 1,
+	})
+	addShellLight(shell, MOLTEN_COLOR, 1.5, sizeFactor)
+end
+
+-- Frozen (Blizzard mutation): the pet stands inside a see-through block of ice.
+function ModifierEffects.applyFrozen(model: Model)
+	local boundsCFrame, boundsSize = model:GetBoundingBox()
+	local ice = Instance.new("Part")
+	ice.Name = "IceShell"
+	ice.Size = boundsSize + Vector3.one * FROZEN_SHELL_PADDING
+	ice.CFrame = boundsCFrame
+	ice.Color = FROZEN_COLOR
+	ice.Material = Enum.Material.Ice
+	ice.Transparency = 0.7
+	ice.Anchored = true
+	ice.CanCollide = false
+	ice.CanTouch = false
+	ice.CanQuery = false
+	ice.CastShadow = false
+	ice.Massless = true
+	ice.Parent = model
+	local shell, sizeFactor = addEffectShell(model, "FrostShell")
+	addShellEmitter(shell, sizeFactor, {
+		name = "Frost",
+		texture = SPARKLE_TEXTURE,
+		colors = ColorSequence.new(Color3.new(1, 1, 1)),
+		size = 0.4,
+		lifetime = NumberRange.new(0.8, 1.5),
+		rate = 4,
+		speed = NumberRange.new(0.2, 0.8),
+		acceleration = Vector3.new(0, -1, 0),
+		lightEmission = 0.6,
+	})
+end
+
+-- Shadow (Eclipse mutation): dark wisps drift off the pet.
+function ModifierEffects.applyShadow(model: Model)
+	local shell, sizeFactor = addEffectShell(model, "ShadowShell")
+	addShellEmitter(shell, sizeFactor, {
+		name = "ShadowWisps",
+		texture = SMOKE_TEXTURE,
+		colors = ColorSequence.new(Color3.fromRGB(30, 10, 50), SHADOW_COLOR),
+		size = 1.2,
+		lifetime = NumberRange.new(1, 1.8),
+		rate = 5,
+		speed = NumberRange.new(0.3, 1),
+		acceleration = Vector3.new(0, 1.5, 0),
+		transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+		lightEmission = 0,
+	})
 end
 
 function ModifierEffects.apply(model: Model, modifiers: { [string]: boolean }, auraColor: Color3)
@@ -236,6 +363,18 @@ function ModifierEffects.apply(model: Model, modifiers: { [string]: boolean }, a
 	end
 	if modifiers.Electrified then
 		ModifierEffects.applyElectrified(model)
+	end
+	if modifiers.Astral then
+		ModifierEffects.applyAstral(model)
+	end
+	if modifiers.Molten then
+		ModifierEffects.applyMolten(model)
+	end
+	if modifiers.Frozen then
+		ModifierEffects.applyFrozen(model)
+	end
+	if modifiers.Shadow then
+		ModifierEffects.applyShadow(model)
 	end
 end
 
