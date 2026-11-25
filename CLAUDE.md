@@ -86,7 +86,8 @@ other through the `services` registry passed to `init`.
   `isCompact` (touch / small screens), `fitScale`, and Top/Left reserves windows avoid.
   `Components.adaptiveScale` uses it, so every scaled element always fits the screen.
   The HUD has a wide (PC) and a compact (phone/tablet) arrangement that keeps the touch
-  thumbstick and jump button free; landscape is enforced in `Main.client`.
+  thumbstick and jump button free; landscape is enforced in `Main.client`. Money and
+  crystals (the wallet) sit bottom-right, left of the touch jump button on touch screens.
 - `UI/UIManager` — one panel open at a time (`createWindow`, `open`, `close`, `changed`).
   Windows fit the screen, centre beside the compact menu / below the tutorial card, and
   hide touch controls while open.
@@ -133,9 +134,13 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   (`StateController.getCrystals()`). Earned from quests, achievements, daily/playtime
   rewards, the shop gift and codes; bought with Robux packs (first buy of each pack is
   doubled) or the Crystal Mine (instant + daily claim for 30 days).
-- Spent on: incubator / fusion speed-ups (`Crystals.getSpeedUpCost(remaining)`, sublinear
-  in minutes), fusion slots, timed boosts (Money Rush x2 income, Lucky Hour +luck) and
-  DNA crates, plus one discounted Deal of the Day (UTC day, once per player).
+- Spent on: speed-ups (`Crystals.getIncubatorSpeedUpCost` cheap,
+  `getFusionSpeedUpCost` expensive; both sublinear in minutes), fusion slots (1500 /
+  4000), timed boosts (Money Rush x2 income, Lucky Hour +luck) and DNA crates, plus one
+  discounted Deal of the Day (UTC day, once per player).
+- Value scale: ~5 💎 per Robux in the smallest pack (bigger packs give more), and an
+  active free player earns ~100 💎 a day. Crystal prices of crate-like items match the
+  Robux crates at the smallest pack's rate. Keep new prices on this scale.
 - `CrystalService`: `add`, `trySpend`, boosts (`getIncomeMultiplier` used by
   `EconomyService`, `getLuckBonus` used by `DnaService`), remotes `BuyCrystalItem`,
   `BuyDailyDeal`, `ClaimCrystalMine`, state provider `crystalShop`. Paid random items and
