@@ -27,21 +27,24 @@ local UIManager = require(script.Parent.UIManager)
 local PANEL_NAME = "Index"
 local WINDOW_SIZE = Vector2.new(820, 540)
 
--- Header (progress + legend) above the grid.
-local HEADER_HEIGHT = 46
+-- Header above the grid: a summary line, then the legend across the full width so
+-- its text stays readable once the window is scaled down on phones.
+local CONTENT_WIDTH = WINDOW_SIZE.X - 28 -- UIManager insets the content by 14 px per side
+local SUMMARY_HEIGHT = 26
+local SUMMARY_GAP = 4
 local HEADER_GAP = 8
-local SUMMARY_WIDTH = 200
-local LEGEND_ROW_HEIGHT = 20
-local LEGEND_DOT_SIZE = 14
-local LEGEND_TEXT_SIZE = 16
-local LEGEND_MAX_CHIP_WIDTH = 130
+local LEGEND_ROW_HEIGHT = 24
+local LEGEND_ROW_GAP = 2
+local LEGEND_DOT_SIZE = 18
+local LEGEND_MAX_TEXT_SIZE = 22
+local LEGEND_MAX_CHIP_WIDTH = 170
 
 -- Cards.
 local CARD_WIDTH = 140
 local CARD_INNER_WIDTH = CARD_WIDTH - 10
 local CARD_DOTS_TOP = 168
 local CARD_BOTTOM_PADDING = 8
-local DOT_MAX_SIZE = 16
+local DOT_MAX_SIZE = 20
 local DOT_GAP = 5
 local DOT_ROW_GAP = 4
 
@@ -81,6 +84,8 @@ end
 -- Largest dot that lets the longest row fit inside a card.
 local DOT_SIZE = math.min(DOT_MAX_SIZE, math.floor((CARD_INNER_WIDTH - (getLongestRowLength() - 1) * DOT_GAP) / getLongestRowLength()))
 local CARD_HEIGHT = CARD_DOTS_TOP + #MODIFIER_ROWS * (DOT_SIZE + DOT_ROW_GAP) - DOT_ROW_GAP + CARD_BOTTOM_PADDING
+local LEGEND_HEIGHT = #MODIFIER_ROWS * (LEGEND_ROW_HEIGHT + LEGEND_ROW_GAP) - LEGEND_ROW_GAP
+local HEADER_HEIGHT = SUMMARY_HEIGHT + SUMMARY_GAP + LEGEND_HEIGHT
 
 local function getDiscoveredSignature(discovered): string
 	local parts = {}
@@ -117,21 +122,19 @@ end
 local function buildLegend(parent: GuiObject)
 	local legend = Components.create("Frame", {
 		Name = "Legend",
-		Size = UDim2.new(1, -(SUMMARY_WIDTH + HEADER_GAP), 1, 0),
-		Position = UDim2.fromOffset(SUMMARY_WIDTH + HEADER_GAP, 0),
+		Size = UDim2.new(1, 0, 0, LEGEND_HEIGHT),
+		Position = UDim2.fromOffset(0, SUMMARY_HEIGHT + SUMMARY_GAP),
 		BackgroundTransparency = 1,
 		Parent = parent,
 	}, {
 		Components.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Vertical,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 2),
+			Padding = UDim.new(0, LEGEND_ROW_GAP),
 		}),
 	})
 
-	local legendWidth = WINDOW_SIZE.X - 28 - SUMMARY_WIDTH - HEADER_GAP
-	local chipWidth = math.min(LEGEND_MAX_CHIP_WIDTH, math.floor(legendWidth / getLongestRowLength()))
+	local chipWidth = math.min(LEGEND_MAX_CHIP_WIDTH, math.floor(CONTENT_WIDTH / getLongestRowLength()))
 	for rowIndex, row in MODIFIER_ROWS do
 		local rowFrame = Components.create("Frame", {
 			Size = UDim2.new(1, 0, 0, LEGEND_ROW_HEIGHT),
@@ -147,17 +150,16 @@ local function buildLegend(parent: GuiObject)
 				Parent = rowFrame,
 			}, { horizontalList(4, Enum.HorizontalAlignment.Left) })
 			modifierDot(chip, LEGEND_DOT_SIZE, modifier.color, true, 1)
-			Components.label({
+			-- Scaled text capped at a common size: long names shrink instead of clipping.
+			local nameLabel = Components.label({
 				Text = modifier.displayName,
 				Size = UDim2.new(1, -(LEGEND_DOT_SIZE + 6), 1, 0),
-				TextScaled = false,
-				TextSize = LEGEND_TEXT_SIZE,
-				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextColor3 = modifier.color,
 				LayoutOrder = 2,
 				Parent = chip,
 			})
+			Components.create("UITextSizeConstraint", { MaxTextSize = LEGEND_MAX_TEXT_SIZE, Parent = nameLabel })
 		end
 	end
 end
@@ -171,16 +173,17 @@ local function buildHeader(parent: GuiObject)
 	})
 	discoveredLabel = Components.label({
 		Text = "",
-		Size = UDim2.fromOffset(SUMMARY_WIDTH, 26),
+		Size = UDim2.new(0.5, 0, 0, SUMMARY_HEIGHT),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = Theme.TEXT_DARK,
 		Parent = header,
 	})
 	Components.label({
 		Text = "Corner icon = category",
-		Size = UDim2.fromOffset(SUMMARY_WIDTH, 18),
-		Position = UDim2.fromOffset(0, 27),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(0.5, 0, 0, SUMMARY_HEIGHT - 4),
+		Position = UDim2.new(1, 0, 0, 2),
+		AnchorPoint = Vector2.new(1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.TEXT_DARK,
 		TextTransparency = 0.35,
 		Parent = header,
