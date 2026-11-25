@@ -1,6 +1,6 @@
 --[[
-	Collection index: every species by rarity, silhouettes for undiscovered ones,
-	and which modifiers the player has found for each.
+	Collection index: every species from the lowest to the highest base income,
+	silhouettes for undiscovered ones, and which modifiers the player has found for each.
 
 	Modifiers are split in rows: classic ones (Shiny, Gold, ...) and weather mutations
 	(`eventId` set). The legend at the top and the dots on every card use the same rows
@@ -72,6 +72,24 @@ local function getModifierRows(): { { Modifier } }
 end
 
 local MODIFIER_ROWS = getModifierRows()
+
+-- Species from the lowest to the highest base income (ties keep the config order).
+local function getSpeciesByIncome(): { Pets.PetSpecies }
+	local configOrder = {}
+	for index, species in Pets.List do
+		configOrder[species] = index
+	end
+	local sorted = table.clone(Pets.List)
+	table.sort(sorted, function(a, b)
+		if a.baseIncome ~= b.baseIncome then
+			return a.baseIncome < b.baseIncome
+		end
+		return configOrder[a] < configOrder[b]
+	end)
+	return sorted
+end
+
+local SPECIES_BY_INCOME = getSpeciesByIncome()
 
 local function getLongestRowLength(): number
 	local longest = 0
@@ -265,7 +283,7 @@ local function render(state)
 	discoveredLabel.Text = `Discovered {discoveredCount}/{#Pets.List}`
 
 	Components.clearChildren(grid, { "UICorner", "UIPadding", "UIGridLayout" })
-	for order, species in Pets.List do
+	for order, species in SPECIES_BY_INCOME do
 		buildCard(species, order, discovered[species.id])
 	end
 end
