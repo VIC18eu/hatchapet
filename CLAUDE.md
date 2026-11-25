@@ -93,6 +93,10 @@ other through the `services` registry passed to `init`.
   mutation (`Modifiers` entry with `eventId`) on hatches and fusion collects
   (`Modifiers.isAvailable`, `EventService.getActiveEventId`): Storm → Electrified,
   StarryNight → Astral, Heatwave → Molten, Blizzard → Frozen, Eclipse → Shadow.
+  A DNA / fusion remembers the last weather event that ran while it was incubating or
+  fusing (`slot.eventId`, set on start and by `noteWeatherEvent`), so its mutation can
+  still roll when collected after the event (`EventService.getRollEventId`; an event
+  running at collect time wins). Offline players don't catch events.
   `modifierBoosts` multiply single modifiers (StarryNight Shiny x3, `Modifiers.getChance`).
   MeteorShower: `MeteorService` drops meteors on the hub floor that anyone mines
   (prompt `MeteorPrompt`, tuning `Events.METEORS`).
