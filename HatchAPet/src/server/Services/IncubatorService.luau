@@ -9,6 +9,9 @@
 	it cuts Economy.INCUBATOR_HELP_TIME_REDUCTION of its total incubation time. The
 	helper is stored on the slot, so each DNA (each future pet) is helped at most once.
 
+	The owner's prompt on an incubating DNA opens the speed-up dialog on their client
+	("OpenSpeedUp"): finish now with crystals (price follows the time left) or Robux.
+
 	data.unlockedIncubators["N"] = true
 	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy? }   (unix seconds, UserId)
 ]]
@@ -16,6 +19,7 @@
 local HttpService = game:GetService("HttpService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
 local Modifiers = require(Shared.Config.Modifiers)
 local NumberFormat = require(Shared.Util.NumberFormat)
@@ -187,8 +191,15 @@ local function hatch(player: Player, number: number)
 	data.discovered[pet.petId] = discovered
 
 	data.stats.Hatches += 1
-	if PetMath.getRarityOf(pet.petId).order >= 3 then
+	local rarityOrder = PetMath.getRarityOf(pet.petId).order
+	if rarityOrder >= 3 then
 		data.stats.RareHatches += 1
+	end
+	if rarityOrder >= 4 then
+		data.stats.EpicHatches += 1
+	end
+	if next(pet.modifiers) ~= nil then
+		data.stats.ModifierHatches += 1
 	end
 
 	local isInPen = services.PenService.addNewPet(player, pet)
@@ -236,7 +247,7 @@ local function onPromptTriggered(plot, number: number, player: Player)
 	elseif state == "Empty" then
 		insertDna(player, number)
 	elseif state == "Incubating" then
-		services.MonetizationService.promptProduct(player, "SkipIncubator", { incubatorNumber = number })
+		Remotes.getEvent("OpenSpeedUp"):FireClient(player, "Incubator", number)
 	elseif state == "Ready" then
 		hatch(player, number)
 	end
@@ -284,10 +295,37 @@ local function help(plot, handle, helper: Player)
 	renderPlayer(owner)
 end
 
+-- Crystals finish an incubating DNA now; the price follows the time left.
+function IncubatorService.speedUp(player: Player, number: number): (boolean, string?)
+	local data = services.DataService.get(player)
+	if not data or getState(data, number) ~= "Incubating" then
+		return false, "Nothing is incubating there"
+	end
+	if countPets(data) >= Economy.PET_INVENTORY_CAP then
+		services.StateService.notify(player, "Your pet inventory is full!", "error")
+		return false, "Inventory full"
+	end
+	local slot = getSlot(data, number)
+	local price = Crystals.getSpeedUpCost(slot.readyAt - os.time())
+	if not services.CrystalService.trySpend(player, price, "incubatorSpeedUp") then
+		return services.CrystalService.notEnough(player, price)
+	end
+	slot.readyAt = os.time()
+	data.stats.SpeedUps += 1
+	hatch(player, number)
+	return true
+end
+
 function IncubatorService.init(registry)
 	services = registry
 	Remotes.getFunction("BuyIncubator").OnServerInvoke = function(player, number)
 		return IncubatorService.unlock(player, if type(number) == "number" then number else nil)
+	end
+	Remotes.getFunction("SpeedUpIncubator").OnServerInvoke = function(player, number)
+		if type(number) ~= "number" or number ~= math.floor(number) or number < 1 or number > Economy.INCUBATOR_MAX_COUNT then
+			return false, "Invalid incubator"
+		end
+		return IncubatorService.speedUp(player, number)
 	end
 end
 
