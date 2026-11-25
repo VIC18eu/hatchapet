@@ -187,7 +187,7 @@ end
 function PetMath.rollModifiers(random: Random, chanceMultiplier: number, activeEventId: string?): { [string]: boolean }
 	local rolled = {}
 	for _, modifier in Modifiers.List do
-		local chance = math.min(1, modifier.chance * chanceMultiplier)
+		local chance = math.min(1, Modifiers.getChance(modifier, activeEventId) * chanceMultiplier)
 		if Modifiers.isAvailable(modifier, activeEventId) and random:NextNumber() < chance then
 			rolled[modifier.id] = true
 		end

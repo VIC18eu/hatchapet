@@ -582,7 +582,7 @@ function FusionGenetics.getMutationChances(modifiers: { [string]: boolean }, luc
 	local chances = {}
 	for _, modifier in Modifiers.List do
 		if not modifiers[modifier.id] and Modifiers.isAvailable(modifier, activeEventId) then
-			local chance = math.min(FusionConfig.MUTATION_MAX_CHANCE, modifier.chance * FusionConfig.MUTATION_CHANCE_MULTIPLIER * math.max(1, luckFactor))
+			local chance = math.min(FusionConfig.MUTATION_MAX_CHANCE, Modifiers.getChance(modifier, activeEventId) * FusionConfig.MUTATION_CHANCE_MULTIPLIER * math.max(1, luckFactor))
 			table.insert(chances, { modifierId = modifier.id, chance = chance })
 		end
 	end

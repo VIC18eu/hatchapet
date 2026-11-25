@@ -1,6 +1,5 @@
 --[[
-	Server-wide timed events (Lucky Hour, Golden Rush, Money Rain, Hatch Rush, Storm)
-	plus the admin server boost. Weather events also unlock their mutation
+	Server-wide timed events (Config/Events) plus the admin server boost. Weather events also unlock their mutation
 	(Config/Modifiers eventId) and change the sky on clients (WeatherController).
 
 	State is published as workspace attributes so every client can show the timer:
@@ -14,6 +13,7 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Events = require(Shared.Config.Events)
 local Remotes = require(Shared.Remotes)
+local WeightedRandom = require(Shared.Util.WeightedRandom)
 
 local SCHEDULER_TICK_SECONDS = 1
 
@@ -79,7 +79,9 @@ local function tick()
 	if activeEvent and currentTime >= activeEndsAt then
 		finishEvent()
 	elseif not activeEvent and isAutoEnabled and currentTime >= nextEventAt then
-		local serverEvent = Events.List[random:NextInteger(1, #Events.List)]
+		local serverEvent = WeightedRandom.pick(Events.List, function(candidate)
+			return candidate.weight
+		end, random) :: Events.ServerEvent
 		beginEvent(serverEvent, serverEvent.durationSeconds)
 	end
 	if boost and currentTime >= boost.endsAt then

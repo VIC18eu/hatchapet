@@ -51,7 +51,7 @@ end
 function Odds.getModifierOdds(chanceMultiplier: number, activeEventId: string?): { { modifier: Modifiers.Modifier, chance: number } }
 	local entries = {}
 	for _, modifier in Modifiers.List do
-		local chance = if Modifiers.isAvailable(modifier, activeEventId) then math.min(1, modifier.chance * chanceMultiplier) else 0
+		local chance = if Modifiers.isAvailable(modifier, activeEventId) then math.min(1, Modifiers.getChance(modifier, activeEventId) * chanceMultiplier) else 0
 		table.insert(entries, { modifier = modifier, chance = chance })
 	end
 	return entries
