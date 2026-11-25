@@ -478,7 +478,7 @@ local function refreshActiveTimer()
 		Components.setButtonColor(actionButton, Theme.GREEN)
 		noteLabel.Text = "Collect it to meet your new pet!"
 	else
-		local price = Crystals.getSpeedUpCost(active.readyAt - now)
+		local price = Crystals.getFusionSpeedUpCost(active.readyAt - now)
 		local isConfirmingSpeedUp = os.clock() < speedUpConfirmUntil
 		local canAffordSpeedUp = StateController.getCrystals() >= price
 		Components.setButtonText(speedUpButton, if isConfirmingSpeedUp then `SURE? {Crystals.format(price)}` else `⚡ FINISH NOW  {Crystals.format(price)}`)
@@ -515,7 +515,7 @@ local function onSpeedUpClicked()
 	if not active then
 		return
 	end
-	local price = Crystals.getSpeedUpCost(active.readyAt - workspace:GetServerTimeNow())
+	local price = Crystals.getFusionSpeedUpCost(active.readyAt - workspace:GetServerTimeNow())
 	local balance = StateController.getCrystals()
 	if balance < price then
 		ShopPanel.openCrystals(price - balance)

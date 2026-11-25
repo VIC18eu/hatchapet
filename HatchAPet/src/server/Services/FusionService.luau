@@ -361,7 +361,7 @@ function FusionService.speedUp(player: Player, slotIndex: number): (boolean, str
 	if remaining <= 0 then
 		return false, "Already done - collect it!"
 	end
-	local price = Crystals.getSpeedUpCost(remaining)
+	local price = Crystals.getFusionSpeedUpCost(remaining)
 	if not services.CrystalService.trySpend(player, price, "fusionSpeedUp") then
 		return services.CrystalService.notEnough(player, price)
 	end

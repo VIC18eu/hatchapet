@@ -31,7 +31,7 @@ local PANEL_NAME = "SpeedUp"
 local REFRESH_SECONDS = 0.25
 local CONFIRM_WINDOW_SECONDS = 3
 -- Bigger crystal spends ask for a second tap.
-local CONFIRM_FROM_PRICE = 25
+local CONFIRM_FROM_PRICE = 50
 local SKIP_PRODUCT_KEY = "SkipIncubator"
 
 local SpeedUpDialog = {}
@@ -85,7 +85,7 @@ local function refresh()
 	progressFill.Size = UDim2.fromScale(math.clamp(1 - remaining / total, 0, 1), 1)
 	timerLabel.Text = `⏳ {NumberFormat.duration(remaining)} left`
 
-	local price = Crystals.getSpeedUpCost(remaining)
+	local price = Crystals.getIncubatorSpeedUpCost(remaining)
 	local balance = StateController.getCrystals()
 	local isConfirming = os.clock() < confirmUntil
 	if balance >= price then
@@ -104,7 +104,7 @@ local function onCrystalClicked()
 	if not slot or isBusy or not incubatorNumber then
 		return
 	end
-	local price = Crystals.getSpeedUpCost(getRemaining(slot))
+	local price = Crystals.getIncubatorSpeedUpCost(getRemaining(slot))
 	local balance = StateController.getCrystals()
 	if balance < price then
 		ShopPanel.openCrystals(price - balance)

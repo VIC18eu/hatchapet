@@ -609,8 +609,8 @@ local function describePackUse(state, amount: number): string
 		and StateController.getCrystals() + amount >= slot.crystalPrice then
 		return `Unlocks <b>Fusion Slot {slotIndex}</b>!`
 	end
-	local speedUps = math.floor(amount / Crystals.getSpeedUpCost(VALUE_REFERENCE_SECONDS))
-	return `= {speedUps} one-hour speed-ups`
+	local speedUps = math.floor(amount / Crystals.getIncubatorSpeedUpCost(VALUE_REFERENCE_SECONDS))
+	return `= {speedUps} instant hatches`
 end
 
 local function buildCrystalPackCard(parent: Instance, state, product: Products.DeveloperProduct, order: number, bonusPercent: number, isBest: boolean, isCovering: boolean)

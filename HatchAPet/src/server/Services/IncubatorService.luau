@@ -306,7 +306,7 @@ function IncubatorService.speedUp(player: Player, number: number): (boolean, str
 		return false, "Inventory full"
 	end
 	local slot = getSlot(data, number)
-	local price = Crystals.getSpeedUpCost(slot.readyAt - os.time())
+	local price = Crystals.getIncubatorSpeedUpCost(slot.readyAt - os.time())
 	if not services.CrystalService.trySpend(player, price, "incubatorSpeedUp") then
 		return services.CrystalService.notEnough(player, price)
 	end

@@ -75,7 +75,7 @@ local PLAYTIME_GIFTS: { { seconds: number, reward: Reward } } = {
 local CODES: { [string]: Reward } = {
 	RELEASE = { kind = "Money", incomeMinutes = 10, minimum = 1_000 },
 	HATCH = { kind = "Dna", minimumRarityOrder = 3 },
-	CRYSTALS = { kind = "Crystals", crystals = 25 },
+	CRYSTALS = { kind = "Crystals", crystals = 50 },
 }
 
 -- Daily quests: QUESTS_PER_DAY of these each UTC day, never two on the same stat.
@@ -131,8 +131,8 @@ local WEEKLY_POOL: { QuestDefinition } = {
 }
 
 -- Claimed once all of the day's / week's quests are claimed.
-local DAILY_BONUS: Reward = { kind = "Money", incomeMinutes = 15, minimum = 2_000, crystals = 15 }
-local WEEKLY_BONUS: Reward = { kind = "Dna", minimumRarityOrder = 5, crystals = 60 }
+local DAILY_BONUS: Reward = { kind = "Money", incomeMinutes = 15, minimum = 2_000, crystals = 25 }
+local WEEKLY_BONUS: Reward = { kind = "Dna", minimumRarityOrder = 5, crystals = 100 }
 
 -- Achievements: permanent goals with tiers; each tier pays crystals once.
 local ACHIEVEMENTS: { AchievementDefinition } = {
