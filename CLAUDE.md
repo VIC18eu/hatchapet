@@ -69,7 +69,9 @@ other through the `services` registry passed to `init`.
   `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `TraitService`,
   `MeteorService`, `SellService`
   (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price),
-  `CrystalService` (see Crystals below).
+  `CrystalService` (see Crystals below), `FriendService` (zoo only: +`Economy.FRIEND_INCOME_BONUS`
+  pen income while a Roblox friend is in the server; attribute `FriendsInServer`, shown on
+  the HUD income line).
 - Incubator help: visitors use `HelpPrompt` on another plot's incubating DNA to cut
   `Economy.INCUBATOR_HELP_TIME_REDUCTION` of its total time, once per DNA (`slot.helpedBy`).
   The incubator model's `State`/`Helped` attributes drive the prompt (`WorldController`).
