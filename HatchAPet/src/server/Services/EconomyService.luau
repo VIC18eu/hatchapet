@@ -33,6 +33,7 @@ local function getPlayerMultiplier(player: Player): number
 	return services.EventService.getIncomeMultiplier()
 		* services.MonetizationService.getIncomeMultiplier(player)
 		* services.CrystalService.getIncomeMultiplier(player)
+		* (if services.FriendService then services.FriendService.getIncomeMultiplier(player) else 1)
 end
 
 local function getBasePenIncome(data): number
@@ -235,7 +236,7 @@ function EconomyService.trySpend(player: Player, amount: number): boolean
 	return true
 end
 
--- One pet's money per second with the player's multipliers (passes, boosts, events).
+-- One pet's money per second with the player's multipliers (passes, boosts, events, friends).
 function EconomyService.getPetIncomePerSecond(player: Player, pet): number
 	return PetMath.getPetIncome(pet) * getPlayerMultiplier(player)
 end

@@ -21,6 +21,8 @@ local MAIN_WORLD_SERVICES = {
 	"StateService",
 	"MonetizationService",
 	"EventService",
+	-- +income while a friend is in the same server (zoo only: the plaza has no pens).
+	"FriendService",
 	"PlotService",
 	"EconomyService",
 	"CrystalService",

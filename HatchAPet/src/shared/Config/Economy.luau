@@ -12,6 +12,9 @@ local Economy = {
 	-- slow. The Fast Feet pass multiplies it (see Products).
 	CHARACTER_WALK_SPEED = 32,
 
+	-- Extra pen income while at least one Roblox friend is in the same server (FriendService).
+	FRIEND_INCOME_BONUS = 0.1,
+
 	OFFLINE_INCOME_RATE = 0.25,
 	OFFLINE_CAP_SECONDS = 8 * HOUR,
 

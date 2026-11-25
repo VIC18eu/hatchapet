@@ -1,7 +1,7 @@
 --[[
 	Always-visible HUD: menu buttons, money + income, the crystal balance (tap it to buy
 	more), held-DNA hint, and a right-hand column with the server event timer, playtime
-	gift, music toggle and fusion timer.
+	gift, music toggle and fusion timer. The income line shows the friend bonus.
 	Where they go depends on the screen (wide PC vs compact touch layout, see below).
 
 	The menu depends on the world: the zoo has the full menu plus a Trade button (trade
@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Crystals = require(Shared.Config.Crystals)
+local Economy = require(Shared.Config.Economy)
 local Events = require(Shared.Config.Events)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
@@ -370,7 +371,12 @@ local function updateMoney()
 	moneyLabel.Text = NumberFormat.money(StateController.getMoney())
 	local crystalsText = Crystals.formatAmount(StateController.getCrystals())
 	Components.setButtonText(crystalButton, if Worlds.isTradeWorld() then crystalsText else `{crystalsText}  ➕`)
-	incomeLabel.Text = `+{NumberFormat.moneyPerSecond(StateController.getIncomePerSecond())}`
+	local incomeText = `+{NumberFormat.moneyPerSecond(StateController.getIncomePerSecond())}`
+	if StateController.getFriendsInServer() > 0 then
+		local percent = math.round(Economy.FRIEND_INCOME_BONUS * 100)
+		incomeText ..= ` <font color="#{Theme.CYAN:ToHex()}">👥+{percent}%</font>`
+	end
+	incomeLabel.Text = incomeText
 end
 
 local function updateTimers()

@@ -13,7 +13,7 @@ local localPlayer = Players.LocalPlayer
 
 local StateController = {
 	changed = Signal.new(), -- (state) after every snapshot
-	moneyChanged = Signal.new(), -- () when Money / PenPending / IncomePerSecond / Crystals change
+	moneyChanged = Signal.new(), -- () when Money / PenPending / IncomePerSecond / Crystals / FriendsInServer change
 }
 
 local currentState: { [string]: any }? = nil
@@ -23,7 +23,7 @@ function StateController.start()
 		currentState = snapshot
 		StateController.changed:fire(snapshot)
 	end)
-	for _, attributeName in { "Money", "PenPending", "IncomePerSecond", "Crystals" } do
+	for _, attributeName in { "Money", "PenPending", "IncomePerSecond", "Crystals", "FriendsInServer" } do
 		localPlayer:GetAttributeChangedSignal(attributeName):Connect(function()
 			StateController.moneyChanged:fire()
 		end)
@@ -56,6 +56,11 @@ end
 
 function StateController.getIncomePerSecond(): number
 	return localPlayer:GetAttribute("IncomePerSecond") or 0
+end
+
+-- Roblox friends playing in this server (FriendService); any gives the friend income bonus.
+function StateController.getFriendsInServer(): number
+	return localPlayer:GetAttribute("FriendsInServer") or 0
 end
 
 function StateController.getPetCountInPen(): number
