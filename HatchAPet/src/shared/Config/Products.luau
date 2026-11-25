@@ -128,7 +128,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "FusionSlot2",
-		id = 0,
+		id = 3735976400,
 		displayName = "Fusion Slot 2",
 		description = "Run 2 fusions at the same time, forever!",
 		robuxPrice = 179,
@@ -139,7 +139,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "FusionSlot3",
-		id = 0,
+		id = 3735976478,
 		displayName = "Fusion Slot 3",
 		description = "Run 3 fusions at the same time, forever!",
 		robuxPrice = 349,
@@ -150,7 +150,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "CrystalMine",
-		id = 0,
+		id = 3735976486,
 		displayName = "Crystal Mine",
 		description = "100 crystals now + 30 crystals every day for 30 days!",
 		robuxPrice = 199,
@@ -161,7 +161,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	-- Crystal packs: biggest first (the big pack anchors the value of the small ones).
 	{
 		key = "CrystalsMega",
-		id = 0,
+		id = 3735976498,
 		displayName = "Crystal Hoard",
 		description = "A mountain of crystals!",
 		robuxPrice = 899,
@@ -172,7 +172,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "CrystalsHuge",
-		id = 0,
+		id = 3735976511,
 		displayName = "Crystal Vault",
 		description = "A vault full of crystals!",
 		robuxPrice = 449,
@@ -183,7 +183,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "CrystalsLarge",
-		id = 0,
+		id = 3735976522,
 		displayName = "Crystal Chest",
 		description = "A chest of crystals!",
 		robuxPrice = 199,
@@ -194,7 +194,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "CrystalsMedium",
-		id = 0,
+		id = 3735976537,
 		displayName = "Crystal Pouch",
 		description = "A pouch of crystals!",
 		robuxPrice = 99,
@@ -205,7 +205,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 	},
 	{
 		key = "CrystalsSmall",
-		id = 0,
+		id = 3735976543,
 		displayName = "Crystal Handful",
 		description = "A handful of crystals!",
 		robuxPrice = 49,
