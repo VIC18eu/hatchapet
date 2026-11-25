@@ -31,6 +31,10 @@ export type FusionData = {
 	look: { [string]: any },
 	parentNames: { string },
 	lineage: { string },
+	-- Config/Categories id, or false for a Hybrid. Missing on fusions made before categories.
+	category: (string | boolean)?,
+	-- Config/Traits id -> level.
+	traits: { [string]: number }?,
 }
 
 local PetMath = {}
@@ -179,11 +183,12 @@ function PetMath.rollWithinTier(tier: { min: number, max: number }, random: Rand
 	return math.floor(weight * 100 + 0.5) / 100
 end
 
-function PetMath.rollModifiers(random: Random, chanceMultiplier: number): { [string]: boolean }
+-- `activeEventId` unlocks weather mutations (Config/Modifiers eventId) during their event.
+function PetMath.rollModifiers(random: Random, chanceMultiplier: number, activeEventId: string?): { [string]: boolean }
 	local rolled = {}
 	for _, modifier in Modifiers.List do
 		local chance = math.min(1, modifier.chance * chanceMultiplier)
-		if random:NextNumber() < chance then
+		if Modifiers.isAvailable(modifier, activeEventId) and random:NextNumber() < chance then
 			rolled[modifier.id] = true
 		end
 	end

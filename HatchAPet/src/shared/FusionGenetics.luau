@@ -6,6 +6,10 @@
 	pays, and the server computes the very same pet. Only mutations (a modifier neither
 	parent had) are rolled when the fusion is collected.
 
+	Categories: two pets of the same category make a pet of that category with its ability
+	(Config/Traits) one level higher than the best parent's. Two different categories
+	make a Hybrid that keeps the parents' abilities (at most MAX_PER_PET) without levelling.
+
 	Looks are combined slot by slot (see PetFactory/FeatureCatalog): the body plan comes
 	from one parent, colours and features from both, and every feature is checked against
 	the body it lands on, so fused pets never have floating or doubled parts. Fusions of
@@ -14,10 +18,12 @@
 
 local Shared = script.Parent
 local Config = Shared.Config
+local Categories = require(Config.Categories)
 local FusionConfig = require(Config.Fusion)
 local Modifiers = require(Config.Modifiers)
 local Rarities = require(Config.Rarities)
 local Pets = require(Config.Pets)
+local Traits = require(Config.Traits)
 local PetMath = require(Shared.PetMath)
 local PetInfo = require(Shared.PetInfo)
 local ArchetypeProportions = require(Shared.PetFactory.ArchetypeProportions)
@@ -406,6 +412,54 @@ local function mixLooks(dominant: LookCodec.Appearance, recessive: LookCodec.App
 	return LookCodec.encode(appearance)
 end
 
+-- Categories & traits -----------------------------------------------------------------------
+
+local function getTraitLevels(pet): { [string]: number }
+	local levels = {}
+	for _, entry in PetInfo.getTraits(pet) do
+		levels[entry.trait.id] = entry.level
+	end
+	return levels
+end
+
+--[[
+	Category (false = Hybrid) and traits of the fusion of petA and petB. Same category:
+	its trait goes to (best parent level + 1). Every parent trait is kept, best levels
+	first, up to Traits.MAX_PER_PET; the levelled-up category trait always stays.
+]]
+function FusionGenetics.combineTraits(petA, petB): (string | false, { [string]: number })
+	local categoryA, categoryB = PetInfo.getCategoryId(petA), PetInfo.getCategoryId(petB)
+	local merged = getTraitLevels(petA)
+	for traitId, level in getTraitLevels(petB) do
+		merged[traitId] = math.max(merged[traitId] or 0, level)
+	end
+
+	local category: string | false = if categoryA and categoryA == categoryB then categoryA else false
+	local levelledTraitId = if category then Categories.get(category).traitId else nil
+	if levelledTraitId then
+		merged[levelledTraitId] = math.min(Traits.MAX_LEVEL, (merged[levelledTraitId] or 0) + 1)
+	end
+
+	local traitIds = {}
+	for traitId in merged do
+		table.insert(traitIds, traitId)
+	end
+	table.sort(traitIds, function(first, second)
+		if (first == levelledTraitId) ~= (second == levelledTraitId) then
+			return first == levelledTraitId
+		end
+		if merged[first] ~= merged[second] then
+			return merged[first] > merged[second]
+		end
+		return first < second
+	end)
+	local traits = {}
+	for index = 1, math.min(#traitIds, Traits.MAX_PER_PET) do
+		traits[traitIds[index]] = merged[traitIds[index]]
+	end
+	return category, traits
+end
+
 -- Public API ------------------------------------------------------------------------------
 
 -- Whether a pet may enter the machine (Legendary or better, or any fusion).
@@ -491,6 +545,8 @@ function FusionGenetics.createResult(petA, petB): FusionResult
 	end
 	table.sort(lineage)
 
+	local category, traits = FusionGenetics.combineTraits(first, second)
+
 	local heavier = math.max(first.weight, second.weight)
 	local lighter = math.min(first.weight, second.weight)
 	local weight = math.clamp(heavier * 0.6 + lighter * 0.4 + FusionConfig.WEIGHT_BONUS, FusionConfig.WEIGHT_MIN, FusionConfig.WEIGHT_MAX)
@@ -507,6 +563,8 @@ function FusionGenetics.createResult(petA, petB): FusionResult
 			look = look,
 			parentNames = { dominant.name, recessive.name },
 			lineage = lineage,
+			category = category,
+			traits = traits,
 		},
 	}
 end
@@ -516,11 +574,14 @@ function FusionGenetics.getResultIncome(result: FusionResult): number
 	return clampValue(result.fusion.baseIncome * PetMath.getModifierMultiplier(result.modifiers))
 end
 
--- Chance of each modifier the result does not have yet to appear when it is collected.
-function FusionGenetics.getMutationChances(modifiers: { [string]: boolean }, luckFactor: number): { MutationChance }
+--[[
+	Chance of each modifier the result does not have yet to appear when it is collected.
+	Weather mutations only show up while their event (`activeEventId`) is running.
+]]
+function FusionGenetics.getMutationChances(modifiers: { [string]: boolean }, luckFactor: number, activeEventId: string?): { MutationChance }
 	local chances = {}
 	for _, modifier in Modifiers.List do
-		if not modifiers[modifier.id] then
+		if not modifiers[modifier.id] and Modifiers.isAvailable(modifier, activeEventId) then
 			local chance = math.min(FusionConfig.MUTATION_MAX_CHANCE, modifier.chance * FusionConfig.MUTATION_CHANCE_MULTIPLIER * math.max(1, luckFactor))
 			table.insert(chances, { modifierId = modifier.id, chance = chance })
 		end
@@ -528,9 +589,9 @@ function FusionGenetics.getMutationChances(modifiers: { [string]: boolean }, luc
 	return chances
 end
 
-function FusionGenetics.rollMutations(modifiers: { [string]: boolean }, luckFactor: number, random: Random): { string }
+function FusionGenetics.rollMutations(modifiers: { [string]: boolean }, luckFactor: number, random: Random, activeEventId: string?): { string }
 	local mutated = {}
-	for _, entry in FusionGenetics.getMutationChances(modifiers, luckFactor) do
+	for _, entry in FusionGenetics.getMutationChances(modifiers, luckFactor, activeEventId) do
 		if random:NextNumber() < entry.chance then
 			table.insert(mutated, entry.modifierId)
 		end
