@@ -1,6 +1,13 @@
 --[[
 	DNA machine: free spins, buy/decline offers, the DNA held in hand,
 	the DNA inventory, luck upgrades, and DNA rewards (crates, daily, quests).
+
+	A spin rolls one offer per spin pass level (2x / 3x Spin, see
+	MonetizationService.getSpinOfferCount). The player may buy any of them; the
+	ones left are dropped on skip or on the next spin.
+
+	Spin settings (skip protection, auto spin stops) are saved in data.spinSettings
+	and only change UI behaviour; the client drives auto spin (see SpinPanel).
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -11,6 +18,7 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local Odds = require(Shared.Odds)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
+local Rarities = require(Shared.Config.Rarities)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local WeightedRandom = require(Shared.Util.WeightedRandom)
@@ -20,6 +28,8 @@ local MIN_SECONDS_BETWEEN_SPINS = 0.4
 local DNA_TOOL_NAME = "DNA"
 
 export type Dna = { uid: string, petId: string }
+-- isBought marks offers already bought from the current spin.
+type Offer = { petId: string, price: number, isBought: boolean? }
 
 local DnaService = {
 	spun = Signal.new(), -- (player)
@@ -27,7 +37,7 @@ local DnaService = {
 }
 
 local services
-local pendingOffers: { [Player]: { petId: string, price: number } } = {}
+local pendingOffers: { [Player]: { Offer } } = {}
 local lastSpinAt: { [Player]: number } = {}
 local characterConnections: { [Player]: RBXScriptConnection } = {}
 local random = Random.new()
@@ -143,23 +153,34 @@ local function onSpin(player: Player)
 	end
 	lastSpinAt[player] = now
 
-	local petId = if data.stats.DnaBought == 0 then rollStarterPetId(player, data.money) else rollPetId(player, 1)
-	local offer = { petId = petId, price = PetMath.getDnaPrice(petId) }
-	pendingOffers[player] = offer
+	local offers: { Offer } = {}
+	for _ = 1, services.MonetizationService.getSpinOfferCount(player) do
+		local petId = if data.stats.DnaBought == 0 then rollStarterPetId(player, data.money) else rollPetId(player, 1)
+		table.insert(offers, { petId = petId, price = PetMath.getDnaPrice(petId) })
+	end
+	pendingOffers[player] = offers
 	data.stats.Spins += 1
 	DnaService.spun:fire(player)
-	return offer
+	return offers
 end
 
-local function onRespondToOffer(player: Player, isAccepting: unknown): (boolean, string?)
-	local offer = pendingOffers[player]
+-- offerIndex: which offer of the last spin to buy, or false to skip them all.
+local function onRespondToOffer(player: Player, offerIndex: unknown): (boolean, string?)
+	local offers = pendingOffers[player]
 	local data = services.DataService.get(player)
-	if not offer or not data then
+	if not offers or not data then
 		return false, "No offer"
 	end
-	if isAccepting ~= true then
+	if offerIndex == false then
 		pendingOffers[player] = nil
 		return true
+	end
+	local offer = if type(offerIndex) == "number" then offers[offerIndex] else nil
+	if not offer then
+		return false, "No offer"
+	end
+	if offer.isBought then
+		return false, "You already bought this DNA!"
 	end
 	if getDnaCount(data) >= Economy.DNA_INVENTORY_CAP then
 		return false, "Your DNA inventory is full! Put some DNA in incubators first."
@@ -168,7 +189,7 @@ local function onRespondToOffer(player: Player, isAccepting: unknown): (boolean,
 		return false, `You need {NumberFormat.money(offer.price)}!`
 	end
 
-	pendingOffers[player] = nil
+	offer.isBought = true
 	holdDna(player, data, createDna(offer.petId))
 	data.stats.DnaBought += 1
 	DnaService.dnaBought:fire(player, offer.petId)
@@ -210,14 +231,39 @@ local function onBuyLuckUpgrade(player: Player): (boolean, string?)
 	return true
 end
 
+local function onUpdateSpinSettings(player: Player, settingName: unknown, value: unknown, rarityId: unknown): boolean
+	local data = services.DataService.get(player)
+	if not data or type(value) ~= "boolean" then
+		return false
+	end
+	local settings = data.spinSettings
+	if settingName == "confirmRareSkip" then
+		settings.confirmRareSkip = value
+	elseif settingName == "autoSpinStopAt" and type(rarityId) == "string" and Rarities.ById[rarityId] then
+		settings.autoSpinStopAt[rarityId] = value
+	else
+		return false
+	end
+	services.StateService.markDirty(player)
+	return true
+end
+
 function DnaService.init(registry)
 	services = registry
 	Remotes.getFunction("RequestSpin").OnServerInvoke = onSpin
 	Remotes.getFunction("RespondToOffer").OnServerInvoke = onRespondToOffer
+	Remotes.getFunction("UpdateSpinSettings").OnServerInvoke = onUpdateSpinSettings
 	Remotes.getFunction("HoldDna").OnServerInvoke = onHoldDna
 	Remotes.getFunction("BuyLuckUpgrade").OnServerInvoke = onBuyLuckUpgrade
 
 	services.StateService.registerProvider("luckFactor", DnaService.getLuckFactor)
+	services.StateService.registerProvider("spin", function(player)
+		local data = services.DataService.get(player)
+		return {
+			offerCount = services.MonetizationService.getSpinOfferCount(player),
+			settings = if data then data.spinSettings else nil,
+		}
+	end)
 end
 
 function DnaService.loadPlayer(player: Player)

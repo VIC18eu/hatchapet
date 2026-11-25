@@ -19,6 +19,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
+local Spin = require(Shared.Config.Spin)
 local TradeConfig = require(Shared.Config.Trade)
 
 local STORE_NAME = "HatchAPet_PlayerData_v1"
@@ -94,6 +95,7 @@ local function createDefaultData()
 		-- ["First:" .. packKey] = true once a crystal pack's first-purchase bonus is used.
 		purchasedOnce = {},
 		lastShopGiftAt = 0,
+		spinSettings = Spin.createDefaultSettings(), -- skip protection + auto spin (Config.Spin)
 		tradeHistory = {}, -- newest first, see TradeService
 		session = false, -- session lock, see the header
 	}

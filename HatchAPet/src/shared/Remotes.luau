@@ -10,8 +10,9 @@ local FOLDER_NAME = "Remotes"
 
 -- Client -> server requests that return a result.
 local FUNCTIONS = {
-	"RequestSpin",
-	"RespondToOffer",
+	"RequestSpin", -- () -> { { petId, price } } one offer per spin pass level
+	"RespondToOffer", -- (offerIndex | false) -> (ok, message); false skips them all
+	"UpdateSpinSettings", -- (settingName, value, rarityId?) -> ok
 	"HoldDna",
 	"PlacePetInPen",
 	"RemovePetFromPen",
