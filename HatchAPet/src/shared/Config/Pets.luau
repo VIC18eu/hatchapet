@@ -55,6 +55,7 @@ local SPECIES_LIST: { PetSpecies } = {
 	{ id = "Mammoth", displayName = "Mammoth", rarityId = "Legendary", categoryId = "Primordial", baseIncome = 32000, baseWeightKg = 6000 },
 	{ id = "Phoenix", displayName = "Phoenix", rarityId = "Legendary", categoryId = "Sky", baseIncome = 45000, baseWeightKg = 40 },
 	{ id = "BananaGorilla", displayName = "Banana Gorilla", rarityId = "Legendary", categoryId = "Chaos", baseIncome = 60000, baseWeightKg = 160 },
+	{ id = "AlphaWolf", displayName = "Alpha Wolf", rarityId = "Legendary", categoryId = "Wild", baseIncome = 38000, baseWeightKg = 70 },
 
 	-- Mythic
 	{ id = "Dragon", displayName = "Dragon", rarityId = "Mythic", categoryId = "Mystic", baseIncome = 200000, baseWeightKg = 4984 },
@@ -62,11 +63,13 @@ local SPECIES_LIST: { PetSpecies } = {
 	{ id = "Griffin", displayName = "Griffin", rarityId = "Mythic", categoryId = "Sky", baseIncome = 420000, baseWeightKg = 700 },
 	{ id = "Spinosaurus", displayName = "Spinosaurus", rarityId = "Mythic", categoryId = "Primordial", baseIncome = 580000, baseWeightKg = 7400 },
 	{ id = "RocketCroc", displayName = "Rocket Croc", rarityId = "Mythic", categoryId = "Chaos", baseIncome = 800000, baseWeightKg = 1000 },
+	{ id = "ThunderBison", displayName = "Thunder Bison", rarityId = "Mythic", categoryId = "Wild", baseIncome = 500000, baseWeightKg = 1200 },
 
 	-- GOD
 	{ id = "CosmicWhale", displayName = "Cosmic Whale", rarityId = "GOD", categoryId = "Ocean", baseIncome = 3000000, baseWeightKg = 150000 },
 	{ id = "GalaxyKitsune", displayName = "Galaxy Kitsune", rarityId = "GOD", categoryId = "Mystic", baseIncome = 5500000, baseWeightKg = 99 },
 	{ id = "OmegaRex", displayName = "Omega Rex", rarityId = "GOD", categoryId = "Primordial", baseIncome = 10000000, baseWeightKg = 20000 },
+	{ id = "TitanElephant", displayName = "Titan Elephant", rarityId = "GOD", categoryId = "Wild", baseIncome = 7500000, baseWeightKg = 12000 },
 }
 
 local speciesById: { [string]: PetSpecies } = {}

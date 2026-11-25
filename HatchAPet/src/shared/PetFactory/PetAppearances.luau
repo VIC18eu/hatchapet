@@ -177,6 +177,12 @@ return table.freeze({
 		palette = { primary = rgb(70, 70, 82), secondary = rgb(160, 145, 130), accent = rgb(255, 225, 50) },
 		features = { "arms", "muzzle", "banana", "belly" },
 	},
+	AlphaWolf = {
+		archetype = "quadruped",
+		proportions = { bodySize = Vector3.new(2.6, 2.2, 3.8), headSize = Vector3.new(2, 2, 2.2), legHeight = 1.4 },
+		palette = { primary = rgb(120, 130, 150), secondary = WHITE, accent = rgb(55, 62, 82), eye = rgb(120, 220, 255) },
+		features = { "earsPointy", "muzzle", "mask", "tailBushy", "glowEyes" },
+	},
 
 	-- Mythic
 	Dragon = {
@@ -207,6 +213,12 @@ return table.freeze({
 		palette = { primary = rgb(80, 165, 70), secondary = CREAM, accent = rgb(50, 120, 45) },
 		features = { "snoutLong", "teeth", "rockets", "spikes" },
 	},
+	ThunderBison = {
+		archetype = "quadruped",
+		proportions = { bodySize = Vector3.new(3.6, 3, 4.4), headSize = Vector3.new(2.6, 2.4, 2.2), legHeight = 1.2 },
+		palette = { primary = rgb(110, 72, 45), secondary = rgb(72, 46, 30), accent = rgb(255, 230, 80) },
+		features = { "hornsBack", "mane", "muzzle", "neonStripes", "hooves", "tailLong" },
+	},
 
 	-- GOD
 	CosmicWhale = {
@@ -226,5 +238,11 @@ return table.freeze({
 		proportions = { bodySize = Vector3.new(2.8, 2.8, 4), headSize = Vector3.new(2.6, 2.2, 3.2), legHeight = 1.8 },
 		palette = { primary = rgb(30, 30, 42), secondary = rgb(255, 60, 60), accent = rgb(255, 60, 60), eye = rgb(255, 60, 60) },
 		features = { "glowSpikes", "jaw", "neonStripes", "glowEyes", "crown", "talons" },
+	},
+	TitanElephant = {
+		archetype = "quadruped",
+		proportions = { bodySize = Vector3.new(4, 3.4, 4.8), headSize = Vector3.new(3, 2.8, 2.4), legHeight = 1.6 },
+		palette = { primary = rgb(150, 160, 178), secondary = rgb(110, 118, 138), accent = rgb(255, 205, 60), eye = rgb(255, 205, 60) },
+		features = { "trunk", "tusks", "earsRound", "crown", "glowSpots", "glowEyes", "tailLong" },
 	},
 })
