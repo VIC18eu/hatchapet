@@ -30,7 +30,9 @@ local services
 local lastCollectAt: { [Player]: number } = {}
 
 local function getPlayerMultiplier(player: Player): number
-	return services.EventService.getIncomeMultiplier() * services.MonetizationService.getIncomeMultiplier(player)
+	return services.EventService.getIncomeMultiplier()
+		* services.MonetizationService.getIncomeMultiplier(player)
+		* services.CrystalService.getIncomeMultiplier(player)
 end
 
 local function getBasePenIncome(data): number

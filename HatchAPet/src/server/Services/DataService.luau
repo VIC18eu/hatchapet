@@ -17,6 +17,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
 local TradeConfig = require(Shared.Config.Trade)
 
@@ -38,10 +39,25 @@ local readOnlyPlayers: { [Player]: boolean } = {}
 -- Final saves still running in this server, so a quick rejoin waits for them.
 local pendingReleases: { [number]: boolean } = {}
 
+local function createDefaultBoosts(): { [string]: number }
+	local boosts = {}
+	for _, item in Crystals.SHOP_ITEMS do
+		if item.kind == "Boost" then
+			boosts[item.key] = 0 -- unix time the boost ends at
+		end
+	end
+	return boosts
+end
+
 local function createDefaultData()
+	local fusionSlots = {}
+	for index = 1, #Crystals.FUSION_SLOTS do
+		fusionSlots[index] = false
+	end
 	return {
 		schemaVersion = SCHEMA_VERSION,
 		money = Economy.STARTING_MONEY,
+		crystals = Crystals.STARTING_CRYSTALS, -- premium currency, never tradeable
 		totalEarned = 0,
 		penPending = 0,
 		penCapacity = Economy.PEN_START_CAPACITY,
@@ -57,13 +73,26 @@ local function createDefaultData()
 		lastOnlineAt = 0,
 		daily = { streak = 0, lastClaimAt = 0 },
 		redeemedCodes = {},
-		quests = { day = 0, entries = {} },
-		stats = { Spins = 0, Hatches = 0, DnaBought = 0, RareHatches = 0, MoneyCollected = 0, Fusions = 0, Trades = 0, BoothSales = 0, IncubatorHelps = 0, PetsSold = 0, DnaSold = 0 },
-		-- Fusion Machine: `active` is false or { parents, result, cost, startedAt, readyAt }.
+		-- Quest entries: { id, baseline, target, isClaimed, isNotified } (see QuestService).
+		quests = { day = 0, entries = {}, bonusClaimed = false },
+		weeklyQuests = { week = 0, entries = {}, bonusClaimed = false },
+		achievements = {}, -- [achievementId] = number of tiers claimed
+		stats = {
+			Spins = 0, Hatches = 0, DnaBought = 0, RareHatches = 0, EpicHatches = 0, ModifierHatches = 0,
+			MoneyCollected = 0, Fusions = 0, Trades = 0, BoothSales = 0, IncubatorHelps = 0, PetsSold = 0,
+			DnaSold = 0, PlaySeconds = 0, SpeedUps = 0, CrystalsEarned = 0, CrystalsSpent = 0,
+		},
+		-- Fusion Machine: each slot is false or { parents, result, cost, startedAt, readyAt }.
 		-- The parents live here (not in pets) while fusing, so nothing is lost on leave.
-		fusion = { active = false, bestTier = 0 },
+		-- Slots 1..unlockedSlots can be used (the rest are bought with crystals or Robux).
+		fusion = { slots = fusionSlots, unlockedSlots = 1, bestTier = 0 },
+		boosts = createDefaultBoosts(), -- [boostKey] = unix end time (crystal boosts)
+		dailyDeal = { day = 0 }, -- UTC day the Deal of the Day was last bought
+		crystalMine = { endsAt = 0, lastClaimDay = 0 },
 		processedReceipts = {},
-		purchasedOnce = {}, -- [productKey] = true for one-time products (Starter Pack)
+		-- [productKey] = true for one-time products (Starter Pack), and
+		-- ["First:" .. packKey] = true once a crystal pack's first-purchase bonus is used.
+		purchasedOnce = {},
 		lastShopGiftAt = 0,
 		tradeHistory = {}, -- newest first, see TradeService
 		session = false, -- session lock, see the header

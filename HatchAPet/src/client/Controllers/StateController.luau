@@ -13,7 +13,7 @@ local localPlayer = Players.LocalPlayer
 
 local StateController = {
 	changed = Signal.new(), -- (state) after every snapshot
-	moneyChanged = Signal.new(), -- () when Money / PenPending / IncomePerSecond change
+	moneyChanged = Signal.new(), -- () when Money / PenPending / IncomePerSecond / Crystals change
 }
 
 local currentState: { [string]: any }? = nil
@@ -23,7 +23,7 @@ function StateController.start()
 		currentState = snapshot
 		StateController.changed:fire(snapshot)
 	end)
-	for _, attributeName in { "Money", "PenPending", "IncomePerSecond" } do
+	for _, attributeName in { "Money", "PenPending", "IncomePerSecond", "Crystals" } do
 		localPlayer:GetAttributeChangedSignal(attributeName):Connect(function()
 			StateController.moneyChanged:fire()
 		end)
@@ -48,6 +48,10 @@ end
 
 function StateController.getPenPending(): number
 	return localPlayer:GetAttribute("PenPending") or 0
+end
+
+function StateController.getCrystals(): number
+	return localPlayer:GetAttribute("Crystals") or 0
 end
 
 function StateController.getIncomePerSecond(): number

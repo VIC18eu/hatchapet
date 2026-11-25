@@ -4,6 +4,8 @@
 	- Purchases are granted in ProcessReceipt and recorded in player data, so a
 	  receipt Roblox retries is never granted twice.
 	- One-time products (Starter Pack) are tracked in data.purchasedOnce.
+	- Crystal packs / the Crystal Mine are granted by CrystalService, fusion slots by
+	  FusionService (the Robux alternative to paying crystals).
 	- Paid random items (crates, bundles with DNA) and luck boosts are not offered
 	  to players where PolicyService reports ArePaidRandomItemsRestricted.
 	- Pass and bundle purchases are announced to the server (social proof; real
@@ -60,7 +62,22 @@ local function grantBundle(player: Player, product): boolean
 	if product.incomeMinutes then
 		services.EconomyService.grantIncomeMinutes(player, product.incomeMinutes, product.minimumMoney or 0)
 	end
+	if product.crystals then
+		services.CrystalService.add(player, product.crystals, "bundle")
+	end
 	return true
+end
+
+local function grantCrystals(player: Player, product): boolean
+	return services.CrystalService.grantPack(player, product)
+end
+
+local function grantCrystalMine(player: Player): boolean
+	return services.CrystalService.activateMine(player)
+end
+
+local function grantFusionSlot(player: Player, product): boolean
+	return services.FusionService.grantSlotFromPurchase(player, product.fusionSlot or 0)
 end
 
 local function grantSkipIncubator(player: Player): boolean
@@ -72,6 +89,9 @@ end
 local GRANT_HANDLERS: { [string]: GrantHandler } = {
 	Bundle = grantBundle,
 	Crate = grantCrate,
+	Crystals = grantCrystals,
+	CrystalMine = grantCrystalMine,
+	FusionSlot = grantFusionSlot,
 	Money = grantMoney,
 	SkipIncubator = grantSkipIncubator,
 }
@@ -116,7 +136,7 @@ local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
 	services.DataService.save(player)
 	services.StateService.markDirty(player)
 	services.StateService.notify(player, `Thanks for buying {product.displayName}!`, "success")
-	if product.category == "Bundle" then
+	if product.category == "Bundle" or product.category == "FusionSlot" or product.category == "CrystalMine" then
 		announcePurchase(player, product.displayName, product.icon)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -161,6 +181,9 @@ local function onPromptProduct(player: Player, productKey: unknown, context: unk
 		return
 	end
 	local blockReason = getBlockReason(player, product, product.isOneTime == true and data.purchasedOnce[product.key] == true)
+	if not blockReason and product.category == "FusionSlot" then
+		blockReason = services.FusionService.getSlotUnlockBlockReason(player, product.fusionSlot or 0)
+	end
 	if blockReason then
 		services.StateService.notify(player, blockReason, "info")
 		return

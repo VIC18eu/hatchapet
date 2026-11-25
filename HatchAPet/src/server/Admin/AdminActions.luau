@@ -317,6 +317,20 @@ HANDLERS.setMoney = function(context)
 	return true, `Set {target.Name}'s money to {NumberFormat.money(context.args.amount)}`
 end
 
+HANDLERS.giveCrystals = function(context)
+	local target = context.target :: Player
+	local amount = math.floor(context.args.amount)
+	context.services.CrystalService.add(target, amount, "admin")
+	notify(context, target, `An admin gave you 💎 {amount}!`, "success")
+	return true, `Gave 💎 {amount} to {target.Name}`
+end
+
+HANDLERS.setCrystals = function(context)
+	local target = context.target :: Player
+	context.services.CrystalService.set(target, context.args.amount)
+	return true, `Set {target.Name}'s crystals to 💎 {math.floor(context.args.amount)}`
+end
+
 HANDLERS.collectPen = function(context)
 	local target = context.target :: Player
 	context.services.EconomyService.collectPen(target)
@@ -414,7 +428,13 @@ HANDLERS.finishFusion = function(context)
 	if not context.services.FusionService.finishNow(target) then
 		return false, `{target.Name} has no fusion running`
 	end
-	return true, `{target.Name}'s fusion is ready to collect`
+	return true, `{target.Name}'s fusions are ready to collect`
+end
+
+HANDLERS.unlockFusionSlots = function(context)
+	local target = context.target :: Player
+	context.services.FusionService.unlockAllSlots(target)
+	return true, `Unlocked every fusion slot for {target.Name}`
 end
 
 HANDLERS.grantPass = function(context)
@@ -717,6 +737,8 @@ function AdminActions.summarizeData(data): { [string]: any }
 	end
 	return {
 		money = data.money or 0,
+		crystals = data.crystals or 0,
+		fusionSlots = data.fusion and data.fusion.unlockedSlots or 1,
 		totalEarned = data.totalEarned or 0,
 		penPending = data.penPending or 0,
 		penCapacity = data.penCapacity or 0,

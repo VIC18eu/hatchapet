@@ -12,6 +12,7 @@ local Theme = {
 	PANEL_INNER = Color3.fromRGB(240, 235, 255),
 	TEXT_DARK = Color3.fromRGB(27, 27, 58),
 	MONEY = Color3.fromRGB(120, 255, 90),
+	CRYSTAL = Color3.fromRGB(90, 220, 255),
 
 	GREEN = Color3.fromRGB(82, 224, 46),
 	CYAN = Color3.fromRGB(30, 200, 255),
@@ -38,6 +39,7 @@ local Theme = {
 		Codes = { emoji = "🎟️", image = nil },
 		Gift = { emoji = "🎁", image = nil },
 		Money = { emoji = "💵", image = nil },
+		Crystal = { emoji = "💎", image = nil },
 		Dna = { emoji = "🧬", image = nil },
 		Luck = { emoji = "🍀", image = nil },
 		Crate = { emoji = "📦", image = nil },

@@ -44,6 +44,7 @@ function DnaService.getLuckFactor(player: Player): number
 	local data = services.DataService.get(player)
 	local luckFactor = 1 + (if data then data.luckLevel else 0) * Economy.LUCK_BONUS_PER_LEVEL
 	luckFactor += services.MonetizationService.getLuckBonus(player)
+	luckFactor += services.CrystalService.getLuckBonus(player)
 	return luckFactor + services.EventService.getLuckBonus()
 end
 

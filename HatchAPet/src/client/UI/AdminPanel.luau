@@ -586,7 +586,7 @@ local function describePlayerStats(detail): string
 	local summary = detail.summary
 	local stats = summary.stats or {}
 	return table.concat({
-		`💰 Money: <b>{NumberFormat.money(summary.money)}</b>   ⚡ Income: <b>{NumberFormat.moneyPerSecond(detail.income)}</b>   📈 Earned: {NumberFormat.money(summary.totalEarned)}`,
+		`💰 Money: <b>{NumberFormat.money(summary.money)}</b>   ⚡ Income: <b>{NumberFormat.moneyPerSecond(detail.income)}</b>   📈 Earned: {NumberFormat.money(summary.totalEarned)}   💎 {summary.crystals or 0}   🧪 Slots: {summary.fusionSlots or 1}`,
 		`🐾 Pets: {summary.petCount} ({summary.inPenCount}/{summary.penCapacity} in pen)   🧬 DNA: {summary.dnaCount}   🥚 Incubators: {summary.incubatorsOwned} ({summary.incubating} busy)`,
 		`🍀 Luck level {summary.luckLevel} (x{string.format("%.2f", detail.luckFactor)})   📖 Discovered: {summary.discoveredCount}   🔥 Daily streak: {summary.dailyStreak}`,
 		`🎰 Spins {stats.Spins or 0}  •  Hatches {stats.Hatches or 0}  •  Rare+ {stats.RareHatches or 0}  •  DNA bought {stats.DnaBought or 0}`,
@@ -897,7 +897,7 @@ local function renderAccount(result)
 		table.insert(lines, "No saved data (never played).")
 	else
 		local summary = result.summary
-		table.insert(lines, `💰 {NumberFormat.money(summary.money)}   📈 Earned {NumberFormat.money(summary.totalEarned)}   🐾 {summary.petCount} pets   🧬 {summary.dnaCount} DNA`)
+		table.insert(lines, `💰 {NumberFormat.money(summary.money)}   📈 Earned {NumberFormat.money(summary.totalEarned)}   💎 {summary.crystals or 0}   🐾 {summary.petCount} pets   🧬 {summary.dnaCount} DNA`)
 		table.insert(lines, `🥚 {summary.incubatorsOwned} incubators   🏠 Pen {summary.penCapacity}   🍀 Luck {summary.luckLevel}`)
 		if summary.lastOnlineAt > 0 then
 			table.insert(lines, `Last online {formatAgo(os.time() - summary.lastOnlineAt)}`)

@@ -21,13 +21,21 @@ local FUNCTIONS = {
 	"ClaimDailyReward",
 	"ClaimPlaytimeGift",
 	"RedeemCode",
-	"ClaimQuest",
+	"ClaimQuest", -- (index, "Daily" | "Weekly") -> (ok, message)
+	"ClaimQuestBonus", -- ("Daily" | "Weekly") -> (ok, message)
+	"ClaimAchievement", -- (achievementId) -> (ok, message)
+	"SpeedUpIncubator", -- (incubatorNumber) -> (ok, message); costs crystals
+	"BuyCrystalItem", -- (itemKey) -> (ok, message); crystal shop
+	"BuyDailyDeal", -- () -> (ok, message)
+	"ClaimCrystalMine", -- () -> (ok, message)
 	"ClaimShopGift",
 	"SellPet", -- (uid) -> (ok, message); zoo only
 	"SellDna", -- (uid) -> (ok, message); zoo only
-	"StartFusion", -- (uidA, uidB) -> (ok, message)
-	"CancelFusion", -- () -> (ok, message)
-	"ClaimFusion", -- () -> (ok, message)
+	"StartFusion", -- (uidA, uidB, slotIndex?) -> (ok, message)
+	"CancelFusion", -- (slotIndex) -> (ok, message)
+	"ClaimFusion", -- (slotIndex) -> (ok, message)
+	"SpeedUpFusion", -- (slotIndex) -> (ok, message); costs crystals
+	"UnlockFusionSlot", -- (slotIndex) -> (ok, message); costs crystals
 	"TravelToWorld", -- ("Main" | "Trade") -> (ok, message)
 	"RequestTrade", -- (targetUserId) -> (ok, message)
 	"RespondToTrade", -- (fromUserId, isAccepted) -> (ok, message)
@@ -48,6 +56,7 @@ local EVENTS = {
 	"OfflineEarnings", -- server -> client: welcome-back popup
 	"Announcement", -- server -> all: rare hatch broadcast
 	"MoneyCollected", -- server -> client: collect pad feedback
+	"OpenSpeedUp", -- server -> client: (kind, target) show the speed-up dialog
 	"PromptProduct", -- client -> server: buy a Robux product
 	"CompleteTutorial", -- client -> server: tutorial finished or skipped
 	"AdminEvent", -- server -> admin / target: warn popup, command replies
