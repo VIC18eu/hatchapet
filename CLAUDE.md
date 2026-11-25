@@ -63,7 +63,11 @@ other through the `services` registry passed to `init`.
 - `EconomyService` (money, collect pad, offline, `trySpend`), `PenService` (pen pets and
   their models), `IncubatorService`, `DnaService`, `RewardService`, `QuestService`,
   `EventService`, `LeaderboardService` (stores log10-encoded values), `MonetizationService`,
-  `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`.
+  `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `SellService`
+  (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price).
+- Incubator help: visitors use `HelpPrompt` on another plot's incubating DNA to cut
+  `Economy.INCUBATOR_HELP_TIME_REDUCTION` of its total time, once per DNA (`slot.helpedBy`).
+  The incubator model's `State`/`Helped` attributes drive the prompt (`WorldController`).
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
@@ -103,10 +107,12 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Remotes: `StartFusion`, `CancelFusion`, `ClaimFusion`, event `FusionCompleted`.
   Admin action `finishFusion` skips the timer.
 
-## Trading (Trade Plaza only)
-- `TradeService`: requests, trade sessions (pets + money, ready, 5 s countdown, any change
-  un-readies both), atomic swap without yielding, immediate save of both players,
-  `data.tradeHistory`. Pets move with `server/Trade/PetTransfer` (always to inventory).
+## Trading (trades in both places, booths in the Trade Plaza only)
+- `TradeService` (zoo + plaza): requests, trade sessions (pets + money, ready, 5 s countdown,
+  any change un-readies both), atomic swap without yielding, immediate save of both players,
+  `data.tradeHistory`. Pets move with `server/Trade/PetTransfer` (always to inventory); in
+  the zoo `PenService.syncModels` then removes the giver's pen models, and
+  `PenService.takePet` withdraws a pet from any open offer.
 - `BoothService`: 14 booths (`BoothBuilder`), claim / list (price parsed with
   `NumberFormat.parse`) / setPrice / unlist / setTitle (TextService filtered) / release;
   `buy` re-checks the exact uid and price the buyer saw. Owner view in `state.booth`.
@@ -118,8 +124,9 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   MemoryStore sorted map (`PlazaDirectoryService`); zoo → plaza trips target the best
   server (`server/Trade/PlazaMatchmaking`: occupancy + income similarity in log10 $/s,
   tuning `PLAZA_*` in `Config/Trade`), falling back to a normal teleport. Off in Studio.
-- Client: `TradeWorldController` (Trade prompt on players, hides other owners' Manage
-  prompt), `TradePanel`, `BoothPanel`, `PetCards`, `TravelDialog`; `Hud` menu per world.
+- Client: `TradeWorldController` (Trade prompt on players in both places; plaza only: hides
+  other owners' Manage prompt), `TradePanel` (both; in the zoo its players list also has a
+  "Go to Trade Plaza" button), `BoothPanel`, `PetCards`, `TravelDialog`; `Hud` menu per world.
 
 ## Testing tips
 - The place uses StreamingEnabled: client code must not assume distant parts exist.
