@@ -4,7 +4,10 @@
 	"Skip" declines and immediately spins again for a fast, addictive loop.
 
 	- 2x / 3x Spin passes: a spin returns several offers, shown as cards side by
-	  side, each with its own Buy button (Skip drops the ones left).
+	  side, each with its own Buy button (Skip drops the ones left). A badge in the
+	  top-left corner shows the pass (or opens it in the shop).
+	- The odds row is always visible: its chips flash with the helix while spinning
+	  and light up the rarities on offer.
 	- Skip protection: skipping a Legendary+ offer asks for a confirmation, unless
 	  turned off in the settings (gear button).
 	- Auto spin (unlocked by joining the game's group, Config.Spin.GROUP_ID): spins
@@ -50,6 +53,9 @@ local WINDOW_SIZE = Vector2.new(600, 560)
 local CONTENT_WIDTH = WINDOW_SIZE.X - 28
 local CARD_GAP = 10
 local MAX_CARD_WIDTH = 190
+local CARD_HEIGHT = 290
+local CARD_VIEWPORT_HEIGHT = 130
+local ODDS_CHIP_SIZE = Vector2.new(70, 40)
 
 type PanelState = "Idle" | "Spinning" | "Offer"
 type Offer = { petId: string, price: number, isBought: boolean? }
@@ -78,6 +84,10 @@ local buyButton: TextButton
 local skipButton: TextButton
 -- Shown only when the revealed DNA costs more than the player has: the moment money is useful.
 local needMoneyButton: TextButton
+-- Top left: "3x SPIN" badge when a spin pass is owned, otherwise a shortcut to it.
+local spinPassButton: TextButton
+type OddsChip = { frame: Frame, label: TextLabel, stroke: UIStroke }
+local oddsChips: { [string]: OddsChip } = {}
 local settingsOverlay: Frame
 local confirmOverlay: Frame
 local confirmMessage: TextLabel
@@ -157,23 +167,96 @@ local function updateHelix(deltaTime: number)
 	end
 end
 
-local function updateOdds()
-	local state = StateController.get()
-	local chances = PetMath.getRarityChances(state and state.luckFactor or 1)
-	Components.clearChildren(oddsRow, { "UIListLayout" })
+local function formatChance(chance: number): string
+	local percent = chance * 100
+	return if percent >= 1 then string.format("%.1f%%", percent) else string.format("%.2f%%", percent)
+end
+
+local function buildOddsChips()
 	for _, rarity in Rarities.List do
+		local stroke = Components.stroke(2)
 		local chip = Components.create("Frame", {
-			Size = UDim2.fromOffset(70, 40),
+			Name = rarity.id,
+			Size = UDim2.fromOffset(ODDS_CHIP_SIZE.X, ODDS_CHIP_SIZE.Y),
 			BackgroundColor3 = if rarity.isRainbow then Theme.WHITE else rarity.color,
 			LayoutOrder = rarity.order,
 			Parent = oddsRow,
-		}, { Components.corner(10), Components.stroke(2) })
+		}, { Components.corner(10), stroke })
 		if rarity.isRainbow then
 			Components.create("UIGradient", { Color = Theme.RAINBOW_SEQUENCE, Parent = chip })
 		end
-		local percent = chances[rarity.id] * 100
-		local percentText = if percent >= 1 then string.format("%.1f%%", percent) else string.format("%.2f%%", percent)
-		Components.label({ Text = `{rarity.displayName}\n{percentText}`, Size = UDim2.fromScale(0.92, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
+		local label = Components.label({ Text = rarity.displayName, Size = UDim2.fromScale(0.92, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
+		oddsChips[rarity.id] = { frame = chip, label = label, stroke = stroke }
+	end
+end
+
+-- Chances follow the player's live luck (upgrades, passes, boosts, events).
+local function updateOdds()
+	local state = StateController.get()
+	local chances = PetMath.getRarityChances(state and state.luckFactor or 1)
+	for rarityId, chip in oddsChips do
+		chip.label.Text = `{Rarities.ById[rarityId].displayName}\n{formatChance(chances[rarityId])}`
+	end
+end
+
+-- Lights up the chips of `rarityIds` (the rarities on offer, or the one flashing in the
+-- spin); the rest dim. nil resets every chip.
+local function highlightOdds(rarityIds: { [string]: boolean }?)
+	for rarityId, chip in oddsChips do
+		local isLit = rarityIds ~= nil and rarityIds[rarityId] == true
+		local isDim = rarityIds ~= nil and not isLit
+		chip.stroke.Color = if isLit then Theme.WHITE else Theme.OUTLINE
+		chip.stroke.Thickness = if isLit then 4 else 2
+		chip.frame.BackgroundTransparency = if isDim then 0.35 else 0
+		chip.label.TextTransparency = if isDim then 0.2 else 0
+		local scale = if isLit then 1.12 else 1
+		chip.frame.Size = UDim2.fromOffset(ODDS_CHIP_SIZE.X * scale, ODDS_CHIP_SIZE.Y * scale)
+	end
+end
+
+local function highlightOfferedRarities()
+	local offered = {}
+	for _, offer in currentOffers do
+		if not offer.isBought then
+			offered[PetMath.getRarityOf(offer.petId).id] = true
+		end
+	end
+	highlightOdds(offered)
+end
+
+local function refreshSpinPassButton()
+	local state = StateController.get()
+	local offerCount = if state and state.spin then state.spin.offerCount else 1
+	if offerCount > 1 then
+		Components.setButtonText(spinPassButton, `🎰 {offerCount}x SPIN`)
+		Components.setButtonColor(spinPassButton, Theme.PURPLE)
+	else
+		Components.setButtonText(spinPassButton, "🎰 GET 3x SPIN")
+		Components.setButtonColor(spinPassButton, Theme.PINK)
+	end
+end
+
+local BOTTOM_ROW_GAP = 10
+-- Button name -> width, in order from left to right (the row is centred).
+local BOTTOM_ROW_LAYOUTS = {
+	Idle = { { "spin", 280 }, { "auto", 150 } },
+	SingleOffer = { { "buy", 210 }, { "skip", 190 }, { "auto", 140 } },
+	MultiOffer = { { "skip", 220 }, { "auto", 140 } },
+}
+
+local function layoutBottomRow(layout: { { any } })
+	local buttons = { spin = spinButton, auto = autoButton, buy = buyButton, skip = skipButton }
+	local totalWidth = BOTTOM_ROW_GAP * (#layout - 1)
+	for _, entry in layout do
+		totalWidth += entry[2]
+	end
+	local x = -totalWidth / 2
+	for _, entry in layout do
+		local button = buttons[entry[1]]
+		button.AnchorPoint = Vector2.new(0, 1)
+		button.Position = UDim2.new(0.5, x, 1, -4)
+		button.Size = UDim2.fromOffset(entry[2], 76)
+		x += entry[2] + BOTTOM_ROW_GAP
 	end
 end
 
@@ -181,7 +264,9 @@ end
 	One place decides which controls show:
 	  Idle      SPIN + AUTO
 	  Spinning  "..." (or STOP AUTO while auto spinning)
-	  Offer     BUY + SKIP (single offer) or per-card BUY + SKIP (several offers)
+	  Offer     BUY + SKIP + AUTO (single offer) or per-card BUY, then SKIP + AUTO
+	            (several offers)
+	The bottom row is laid out left to right from BOTTOM_ROW_LAYOUTS.
 ]]
 local function setPanelState(newState: PanelState)
 	panelState = newState
@@ -189,23 +274,28 @@ local function setPanelState(newState: PanelState)
 	local isMulti = isOffer and isMultiOffer()
 
 	spinButton.Visible = not isOffer and not isAutoSpinning
-	autoButton.Visible = newState == "Idle" and not isAutoSpinning
+	autoButton.Visible = newState ~= "Spinning" and not isAutoSpinning
 	stopAutoButton.Visible = isAutoSpinning
 	buyButton.Visible = isOffer and not isMulti and not isAutoSpinning
 	skipButton.Visible = isOffer and not isAutoSpinning
-	skipButton.Position = if isMulti then UDim2.new(0.5, 0, 1, -4) else UDim2.new(0.5, 8, 1, -4)
-	skipButton.AnchorPoint = if isMulti then Vector2.new(0.5, 1) else Vector2.new(0, 1)
+	if not isAutoSpinning and newState ~= "Spinning" then
+		local layoutKey = if not isOffer then "Idle" elseif isMulti then "MultiOffer" else "SingleOffer"
+		layoutBottomRow(BOTTOM_ROW_LAYOUTS[layoutKey])
+	end
 	needMoneyButton.Visible = false
+	spinPassButton.Visible = true
 	Components.setButtonText(spinButton, if newState == "Spinning" then "..." else "SPIN!")
 
 	capsule.Visible = not isMulti
 	nameLabel.Visible = not isMulti
 	rarityLabel.Visible = not isMulti
 	infoLabel.Visible = not isMulti
-	oddsRow.Visible = not isMulti
 	offersRow.Visible = isMulti
 	helixContainer.Visible = not isOffer
 	revealContainer.Visible = isOffer and not isMulti
+	if not isOffer then
+		highlightOdds(nil)
+	end
 	if not isOffer then
 		nameLabel.Text = if newState == "Spinning" then "Spinning..." else "Spin for a DNA!"
 		rarityLabel.Text = ""
@@ -240,6 +330,7 @@ local function refreshOfferAffordability()
 		hasAffordable = hasAffordable or offer.price <= money
 	end
 	needMoneyButton.Visible = not hasAffordable and cheapestMissing < math.huge and not isAutoSpinning
+	spinPassButton.Visible = not needMoneyButton.Visible
 	if needMoneyButton.Visible then
 		Components.setButtonText(needMoneyButton, `💰 Need {NumberFormat.money(cheapestMissing)}?`)
 	end
@@ -272,6 +363,7 @@ local function buyOffer(index: number)
 	if offerCards[index] then
 		markCardBought(offerCards[index])
 	end
+	highlightOfferedRarities()
 	refreshOfferAffordability()
 end
 
@@ -280,27 +372,27 @@ local function buildOfferCard(index: number, offer: Offer, cardWidth: number): O
 	local rarity = PetMath.getRarityOf(offer.petId)
 	local frame = Components.create("Frame", {
 		Name = `Offer{index}`,
-		Size = UDim2.new(0, cardWidth, 1, 0),
+		Size = UDim2.fromOffset(cardWidth, CARD_HEIGHT),
 		LayoutOrder = index,
 		BackgroundColor3 = Theme.darken(rarity.color, 0.55),
 		Parent = offersRow,
 	}, { Components.corner(24), Components.stroke(4, if rarity.isRainbow then Theme.WHITE else rarity.color) })
 
 	local viewportHolder = Components.create("Frame", {
-		Size = UDim2.new(1, -16, 0, cardWidth - 16),
+		Size = UDim2.new(1, -16, 0, CARD_VIEWPORT_HEIGHT),
 		Position = UDim2.fromOffset(8, 8),
 		BackgroundTransparency = 1,
 		Parent = frame,
 	})
 	local _, model = Components.petViewport(viewportHolder, offer.petId)
 
-	Components.label({ Text = species.displayName, Size = UDim2.new(1, -12, 0, 30), Position = UDim2.new(0.5, 0, 0, cardWidth - 4), AnchorPoint = Vector2.new(0.5, 0), Parent = frame })
-	local rarityText = Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -12, 0, 24), Position = UDim2.new(0.5, 0, 0, cardWidth + 26), AnchorPoint = Vector2.new(0.5, 0), Parent = frame })
+	Components.label({ Text = species.displayName, Size = UDim2.new(1, -12, 0, 28), Position = UDim2.new(0.5, 0, 0, CARD_VIEWPORT_HEIGHT + 10), AnchorPoint = Vector2.new(0.5, 0), Parent = frame })
+	local rarityText = Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -12, 0, 22), Position = UDim2.new(0.5, 0, 0, CARD_VIEWPORT_HEIGHT + 38), AnchorPoint = Vector2.new(0.5, 0), Parent = frame })
 	Components.applyRarityColor(rarityText, rarity)
 	Components.label({
 		Text = `💰 {NumberFormat.moneyPerSecond(species.baseIncome)}  ⏳ {NumberFormat.duration(PetMath.getIncubationSeconds(offer.petId))}`,
-		Size = UDim2.new(1, -12, 0, 20),
-		Position = UDim2.new(0.5, 0, 0, cardWidth + 52),
+		Size = UDim2.new(1, -12, 0, 18),
+		Position = UDim2.new(0.5, 0, 0, CARD_VIEWPORT_HEIGHT + 62),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Parent = frame,
 	})
@@ -308,7 +400,7 @@ local function buildOfferCard(index: number, offer: Offer, cardWidth: number): O
 	local cardBuyButton = Components.button({
 		text = `BUY {NumberFormat.money(offer.price)}`,
 		color = Theme.GREEN,
-		size = UDim2.new(1, -16, 0, 50),
+		size = UDim2.new(1, -16, 0, 48),
 		position = UDim2.new(0.5, 0, 1, -8),
 		anchorPoint = Vector2.new(0.5, 1),
 		parent = frame,
@@ -366,6 +458,7 @@ local function showOffers(offers: { Offer })
 		showSingleOffer(offers[1])
 	end
 	setPanelState("Offer")
+	highlightOfferedRarities()
 	refreshOfferAffordability()
 end
 
@@ -391,7 +484,9 @@ local function playSpin()
 		local progress = math.min(1, (os.clock() - startedAt) / SPIN_DURATION)
 		helixSpeed = SPIN_HELIX_SPEED * (1 - progress) + IDLE_HELIX_SPEED
 		if os.clock() >= flashAt then
-			flashColor = Rarities.List[math.random(1, #Rarities.List)].color
+			local flashRarity = Rarities.List[math.random(1, #Rarities.List)]
+			flashColor = flashRarity.color
+			highlightOdds({ [flashRarity.id] = true })
 			flashAt = os.clock() + 0.05 + progress * 0.2
 			-- Ticks slow down with the helix, like a prize wheel.
 			SoundController.play("SpinTick", { playbackSpeed = 1.9 - progress * 0.5 })
@@ -421,7 +516,11 @@ local function skipAndSpin()
 	playSpin()
 end
 
-local function showSkipConfirmation(protected: { Offer })
+-- Runs after the player confirms skipping protected offers (skip, or start auto spin).
+local pendingSkipAction: (() -> ())? = nil
+
+local function showSkipConfirmation(protected: { Offer }, onConfirmed: () -> ())
+	pendingSkipAction = onConfirmed
 	local names = {}
 	for _, offer in protected do
 		local rarity = PetMath.getRarityOf(offer.petId)
@@ -432,16 +531,30 @@ local function showSkipConfirmation(protected: { Offer })
 	Components.popIn(confirmOverlay)
 end
 
+local function runConfirmedSkip()
+	confirmOverlay.Visible = false
+	local action = pendingSkipAction
+	pendingSkipAction = nil
+	if action and panelState == "Offer" then
+		task.spawn(action)
+	end
+end
+
+-- Runs `action` (which drops the current offers) after the skip protection check.
+local function guardSkip(action: () -> ())
+	local protected = if panelState == "Offer" then getProtectedOffers() else {}
+	if #protected > 0 then
+		showSkipConfirmation(protected, action)
+		return
+	end
+	action()
+end
+
 local function onSkip()
 	if panelState ~= "Offer" then
 		return
 	end
-	local protected = getProtectedOffers()
-	if #protected > 0 then
-		showSkipConfirmation(protected)
-		return
-	end
-	skipAndSpin()
+	guardSkip(skipAndSpin)
 end
 
 -- Auto spin stops on a rarity the player marked, or on a protected one (never auto-skips it).
@@ -500,7 +613,10 @@ end
 
 local function onAutoClicked()
 	if isInGroup then
-		task.spawn(runAutoSpin)
+		-- Starting from an offer skips it first, so the skip protection applies.
+		guardSkip(function()
+			task.spawn(runAutoSpin)
+		end)
 		return
 	end
 	Notifications.toast("Join our group to unlock Auto Spin!", "info")
@@ -644,10 +760,10 @@ local function buildConfirmOverlay()
 
 	Components.button({ text = "KEEP IT", color = Theme.GREEN, size = UDim2.fromOffset(200, 60), position = UDim2.new(0.5, -8, 0, 136), anchorPoint = Vector2.new(1, 0), parent = confirmOverlay, onClick = function()
 		confirmOverlay.Visible = false
+		pendingSkipAction = nil
 	end })
 	Components.button({ text = "SKIP ANYWAY", color = Theme.RED, size = UDim2.fromOffset(200, 60), position = UDim2.new(0.5, 8, 0, 136), anchorPoint = Vector2.new(0, 0), parent = confirmOverlay, onClick = function()
-		confirmOverlay.Visible = false
-		task.spawn(skipAndSpin)
+		runConfirmedSkip()
 	end })
 
 	local dontAskButton = Components.create("TextButton", {
@@ -665,7 +781,7 @@ local function buildConfirmOverlay()
 		updateSetting("confirmRareSkip", false)
 		confirmOverlay.Visible = false
 		Notifications.toast("You can turn it back on in ⚙️ settings.", "info")
-		task.spawn(skipAndSpin)
+		runConfirmedSkip()
 	end)
 end
 
@@ -688,19 +804,21 @@ local function buildPanel()
 	rarityLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 280), Parent = content })
 	infoLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 312), TextColor3 = Theme.TEXT_DARK, Parent = content })
 
+	-- Always visible (single and multi offers); highlighted chips grow, so the row is taller.
 	oddsRow = Components.create("Frame", {
-		Size = UDim2.new(1, 0, 0, 40),
-		Position = UDim2.fromOffset(0, 344),
+		Name = "Odds",
+		Size = UDim2.new(1, 0, 0, 48),
+		Position = UDim2.fromOffset(0, 340),
 		BackgroundTransparency = 1,
 		Parent = content,
 	}, {
-		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 
 	-- Several offers (2x / 3x Spin): cards side by side, below the top buttons.
 	offersRow = Components.create("Frame", {
 		Name = "Offers",
-		Size = UDim2.new(1, 0, 0, 330),
+		Size = UDim2.new(1, 0, 0, CARD_HEIGHT),
 		Position = UDim2.fromOffset(0, 48),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -735,11 +853,23 @@ local function buildPanel()
 	buildSettingsOverlay()
 	buildConfirmOverlay()
 
-	window.opened:connect(updateOdds)
+	spinPassButton = Components.button({ text = "🎰", color = Theme.PURPLE, size = UDim2.fromOffset(168, 36), position = UDim2.fromOffset(0, 4), parent = content, onClick = function()
+		local state = StateController.get()
+		if not (state and state.spin and state.spin.offerCount > 1) then
+			ShopPanel.openTab("Passes")
+		end
+	end })
+
+	buildOddsChips()
+	window.opened:connect(function()
+		updateOdds()
+		refreshSpinPassButton()
+	end)
 	window.closed:connect(function()
 		isAutoSpinning = false
 		settingsOverlay.Visible = false
 		confirmOverlay.Visible = false
+		pendingSkipAction = nil
 	end)
 	setPanelState("Idle")
 end
@@ -765,6 +895,7 @@ function SpinPanel.start()
 	StateController.changed:connect(function()
 		if UIManager.isOpen(PANEL_NAME) then
 			updateOdds()
+			refreshSpinPassButton()
 			if settingsOverlay.Visible then
 				refreshSettingsOverlay()
 			end
