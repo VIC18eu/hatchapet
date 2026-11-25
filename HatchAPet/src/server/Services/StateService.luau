@@ -39,7 +39,6 @@ local function buildSnapshot(player: Player, data): { [string]: any }
 		incubators = data.incubators,
 		discovered = data.discovered,
 		daily = data.daily,
-		quests = data.quests,
 		stats = data.stats,
 		serverTime = os.time(),
 	}

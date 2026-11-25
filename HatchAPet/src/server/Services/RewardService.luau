@@ -4,6 +4,7 @@
 ]]
 
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local Remotes = require(Shared.Remotes)
@@ -31,14 +32,21 @@ local function getDailyInfo(data)
 	}
 end
 
--- Grants a reward and returns a short human-readable description.
+-- Grants a reward (plus its bonus crystals) and returns a short readable description.
 function RewardService.grant(player: Player, reward: Rewards.Reward, source: string): string
+	local parts = {}
 	if reward.kind == "Money" then
 		local amount = services.EconomyService.grantIncomeMinutes(player, reward.incomeMinutes or 0, reward.minimum or 0)
-		return NumberFormat.money(amount)
+		table.insert(parts, NumberFormat.money(amount))
+	elseif reward.kind == "Dna" then
+		services.DnaService.grantRandomDna(player, reward.minimumRarityOrder or 1, source)
+		table.insert(parts, "a DNA")
 	end
-	services.DnaService.grantRandomDna(player, reward.minimumRarityOrder or 1, source)
-	return "a DNA"
+	if reward.crystals and reward.crystals > 0 then
+		services.CrystalService.add(player, reward.crystals, source)
+		table.insert(parts, Crystals.format(reward.crystals))
+	end
+	return table.concat(parts, " + ")
 end
 
 local function onClaimDaily(player: Player): (boolean, string?)
