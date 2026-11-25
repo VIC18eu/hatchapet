@@ -84,10 +84,12 @@ local Hud = {}
 -- Layout -----------------------------------------------------------------------------
 --[[
 	Two arrangements (Layout.isCompact):
-	  wide    (PC)            menu column centre-left, money bottom-left
+	  wide    (PC)            menu column centre-left, wallet bottom-right
 	  compact (phones/tablets, small windows)
-	          menu tiles top-left and money bottom-centre, so the touch thumbstick
-	          (bottom-left) and jump button (bottom-right) never sit on top of the HUD
+	          menu tiles top-left, wallet bottom-right just left of the touch jump
+	          button, so neither touch control (thumbstick bottom-left, jump
+	          bottom-right) ever sits on top of the HUD
+	The wallet is the money with the crystal balance right above it, right-aligned.
 	Both keep the side column (event timer, gift, music, fusion timer) centre-right.
 	Sizes are reference pixels (each piece's UIScale adapts them); EDGE is screen pixels.
 ]]
@@ -99,6 +101,10 @@ local MENU_GAP = 8
 local MONEY_SIZE = Vector2.new(340, 100)
 local CRYSTAL_SIZE = Vector2.new(210, 50)
 local CRYSTAL_GAP = 4
+-- Roblox's touch jump button (TouchGui): its width from the right edge, small and normal.
+local SMALL_TOUCH_SCREEN = 500
+local JUMP_BUTTON_RESERVE_SMALL = 100
+local JUMP_BUTTON_RESERVE = 180
 local SIDE_COLUMN_WIDTH = 380
 local SIDE_GAP = 8
 local EVENT_LABEL_HEIGHT = 44
@@ -185,13 +191,14 @@ local function buildMoney()
 		Parent = screenGui,
 	})
 	Components.adaptiveScale(moneyContainer)
-	Components.icon("Money", { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(0, 0), Parent = moneyContainer })
+	-- Right-aligned (it lives in the bottom-right corner): amount, then the icon.
+	Components.icon("Money", { Size = UDim2.fromOffset(64, 64), Position = UDim2.new(1, -64, 0, 0), Parent = moneyContainer })
 	moneyLabel = Components.label({
 		Name = "Amount",
 		Text = "$0",
 		Size = UDim2.fromOffset(270, 60),
-		Position = UDim2.fromOffset(70, 2),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.new(1, -340, 0, 2),
+		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.MONEY,
 		Parent = moneyContainer,
 	})
@@ -199,8 +206,8 @@ local function buildMoney()
 		Name = "Income",
 		Text = "+$0/s",
 		Size = UDim2.fromOffset(270, 30),
-		Position = UDim2.fromOffset(74, 64),
-		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.new(1, -344, 0, 64),
+		TextXAlignment = Enum.TextXAlignment.Right,
 		TextColor3 = Theme.YELLOW,
 		Parent = moneyContainer,
 	})
@@ -454,24 +461,26 @@ local function applyLayout()
 		end
 	end
 
-	-- Compact: the crystal balance sits on top of the money (both bottom-centre).
-	-- Wide: beside the money, so it stays clear of the menu column above it.
+	-- Wallet in the bottom-right corner: money, with the crystal balance on top of it.
 	local moneyScale = Layout.fitScale(MONEY_SIZE, 8)
 	local moneyHeight = MONEY_SIZE.Y * moneyScale
 	local crystalHeight = CRYSTAL_SIZE.Y * Layout.fitScale(CRYSTAL_SIZE, 8)
+	local walletRight = 16
+	local walletBottom = 16
 	if isCompact then
-		moneyContainer.AnchorPoint = Vector2.new(0.5, 1)
-		moneyContainer.Position = UDim2.new(0.5, 0, 1, -EDGE)
-		crystalContainer.AnchorPoint = Vector2.new(0.5, 1)
-		crystalContainer.Position = UDim2.new(0.5, 0, 1, -(EDGE + moneyHeight + CRYSTAL_GAP))
-	else
-		moneyContainer.AnchorPoint = Vector2.new(0, 1)
-		moneyContainer.Position = UDim2.new(0, 16, 1, -16)
-		crystalContainer.AnchorPoint = Vector2.new(0, 0.5)
-		crystalContainer.Position = UDim2.new(0, 16 + MONEY_SIZE.X * moneyScale + CRYSTAL_GAP, 1, -(16 + moneyHeight / 2))
+		local screenSize = Layout.getSafeSize()
+		local isSmallScreen = math.min(screenSize.X, screenSize.Y) <= SMALL_TOUCH_SCREEN
+		walletRight = if Layout.isTouchPrimary()
+			then (if isSmallScreen then JUMP_BUTTON_RESERVE_SMALL else JUMP_BUTTON_RESERVE)
+			else EDGE
+		walletBottom = EDGE
 	end
-	-- The hint sits right above the money (and the crystals on compact screens).
-	local hintBottom = if isCompact then EDGE + moneyHeight + crystalHeight + CRYSTAL_GAP + 4 else 16 + moneyHeight + 12
+	moneyContainer.AnchorPoint = Vector2.new(1, 1)
+	moneyContainer.Position = UDim2.new(1, -walletRight, 1, -walletBottom)
+	crystalContainer.AnchorPoint = Vector2.new(1, 1)
+	crystalContainer.Position = UDim2.new(1, -walletRight, 1, -(walletBottom + moneyHeight + CRYSTAL_GAP))
+	-- The held-DNA hint (bottom-centre) stays above the wallet's height, clear of it.
+	local hintBottom = walletBottom + moneyHeight + CRYSTAL_GAP + crystalHeight + 4
 	heldHint.Position = UDim2.new(0.5, 0, 1, -hintBottom)
 
 	-- Compact screens: windows open beside the menu (so it stays usable) and cover the
