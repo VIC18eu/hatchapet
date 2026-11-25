@@ -1,6 +1,7 @@
 --[[
-	Always-visible HUD: menu buttons, money + income, held-DNA hint, and a right-hand
-	column with the server event timer, playtime gift, music toggle and fusion timer.
+	Always-visible HUD: menu buttons, money + income, the crystal balance (tap it to buy
+	more), held-DNA hint, and a right-hand column with the server event timer, playtime
+	gift, music toggle and fusion timer.
 	Where they go depends on the screen (wide PC vs compact touch layout, see below).
 
 	The menu depends on the world: the zoo has the full menu plus a Trade button (trade
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Crystals = require(Shared.Config.Crystals)
 local Events = require(Shared.Config.Events)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
@@ -28,6 +30,11 @@ local Theme = require(script.Parent.Theme)
 local UIManager = require(script.Parent.UIManager)
 
 local TRADE_COLOR = Color3.fromRGB(255, 170, 30)
+
+local achievementsById = {}
+for _, achievement in Rewards.ACHIEVEMENTS do
+	achievementsById[achievement.id] = achievement
+end
 
 type MenuEntry = {
 	key: string,
@@ -90,6 +97,8 @@ local MENU_TILE_SIZE = 84
 local MENU_TILE_COLUMNS = 3
 local MENU_GAP = 8
 local MONEY_SIZE = Vector2.new(340, 100)
+local CRYSTAL_SIZE = Vector2.new(210, 50)
+local CRYSTAL_GAP = 4
 local SIDE_COLUMN_WIDTH = 380
 local SIDE_GAP = 8
 local EVENT_LABEL_HEIGHT = 44
@@ -105,6 +114,8 @@ local isCompactLayout: boolean? = nil
 local moneyContainer: Frame
 local moneyLabel: TextLabel
 local incomeLabel: TextLabel
+local crystalContainer: Frame
+local crystalButton: TextButton
 local sideColumn: Frame
 local eventLabel: TextLabel
 local giftButton: TextButton
@@ -195,6 +206,29 @@ local function buildMoney()
 	})
 end
 
+-- Crystal balance: tapping it opens the crystal packs (in the zoo, where the shop is).
+local function buildCrystals()
+	crystalContainer = Components.create("Frame", {
+		Name = "Crystals",
+		Size = UDim2.fromOffset(CRYSTAL_SIZE.X, CRYSTAL_SIZE.Y),
+		BackgroundTransparency = 1,
+		Parent = screenGui,
+	})
+	Components.adaptiveScale(crystalContainer)
+	crystalButton = Components.button({
+		text = "0",
+		icon = "Crystal",
+		color = Theme.darken(Theme.CRYSTAL, 0.25),
+		size = UDim2.fromScale(1, 1),
+		parent = crystalContainer,
+		onClick = function()
+			if not Worlds.isTradeWorld() then
+				ShopPanel.openTab("Crystals")
+			end
+		end,
+	})
+end
+
 -- Event timer, gift, music and fusion timer stacked on the right, right-aligned.
 local function buildSideColumn()
 	local height = EVENT_LABEL_HEIGHT + GIFT_SIZE.Y + MUSIC_SIZE.Y + FUSION_LABEL_SIZE.Y + 3 * SIDE_GAP
@@ -266,20 +300,35 @@ local function buildSideColumn()
 	})
 end
 
+-- One line for every fusion slot: how many are ready, else the next one to finish
+-- (in that slot's colour, the same as its ring on the machine).
 local function updateFusionTimer()
 	local state = StateController.get()
-	local active = state and state.fusion and state.fusion.active
-	fusionLabel.Visible = active ~= nil and active ~= false
-	if not active then
-		return
+	local slots = state and state.fusion and state.fusion.slots or {}
+	local now = workspace:GetServerTimeNow()
+	local readyCount, runningCount = 0, 0
+	local soonestReadyAt, soonestSlot = math.huge, nil
+	for index, active in slots do
+		if active then
+			if now >= active.readyAt then
+				readyCount += 1
+			else
+				runningCount += 1
+				if active.readyAt < soonestReadyAt then
+					soonestReadyAt, soonestSlot = active.readyAt, index
+				end
+			end
+		end
 	end
-	local remaining = active.readyAt - workspace:GetServerTimeNow()
-	if remaining <= 0 then
-		fusionLabel.Text = "🧪 Fusion READY!"
+	fusionLabel.Visible = readyCount + runningCount > 0
+	if readyCount > 0 then
+		fusionLabel.Text = if readyCount == 1 then "🧪 Fusion READY!" else `🧪 {readyCount} fusions READY!`
 		fusionLabel.TextColor3 = Theme.GREEN
-	else
-		fusionLabel.Text = `🧪 Fusion {NumberFormat.duration(remaining)}`
-		fusionLabel.TextColor3 = Theme.FUSION
+	elseif soonestSlot then
+		local extra = if runningCount > 1 then ` (+{runningCount - 1})` else ""
+		fusionLabel.Text = `🧪 Fusion {NumberFormat.duration(soonestReadyAt - now)}{extra}`
+		local slotConfig = Crystals.FUSION_SLOTS[soonestSlot]
+		fusionLabel.TextColor3 = if slotConfig then slotConfig.color else Theme.FUSION
 	end
 end
 
@@ -312,6 +361,8 @@ end
 
 local function updateMoney()
 	moneyLabel.Text = NumberFormat.money(StateController.getMoney())
+	local crystalsText = Crystals.formatAmount(StateController.getCrystals())
+	Components.setButtonText(crystalButton, if Worlds.isTradeWorld() then crystalsText else `{crystalsText}  ➕`)
 	incomeLabel.Text = `+{NumberFormat.moneyPerSecond(StateController.getIncomePerSecond())}`
 end
 
@@ -353,8 +404,21 @@ local function updateBadges(state)
 	end
 
 	local hasClaimableQuest = false
-	for _, entry in state.quests and state.quests.entries or {} do
-		if not entry.isClaimed and entry.progress >= entry.target then
+	local quests = state.quests
+	for _, period in { quests and quests.daily, quests and quests.weekly } do
+		if period.canClaimBonus then
+			hasClaimableQuest = true
+		end
+		for _, entry in period.entries do
+			if not entry.isClaimed and entry.progress >= entry.target then
+				hasClaimableQuest = true
+			end
+		end
+	end
+	for achievementId, progress in quests and quests.achievements or {} do
+		local achievement = achievementsById[achievementId]
+		local nextTier = achievement and achievement.tiers[progress.claimedTiers + 1]
+		if nextTier and progress.value >= nextTier.target then
 			hasClaimableQuest = true
 		end
 	end
@@ -390,16 +454,24 @@ local function applyLayout()
 		end
 	end
 
+	-- Compact: the crystal balance sits on top of the money (both bottom-centre).
+	-- Wide: beside the money, so it stays clear of the menu column above it.
+	local moneyScale = Layout.fitScale(MONEY_SIZE, 8)
+	local moneyHeight = MONEY_SIZE.Y * moneyScale
+	local crystalHeight = CRYSTAL_SIZE.Y * Layout.fitScale(CRYSTAL_SIZE, 8)
 	if isCompact then
 		moneyContainer.AnchorPoint = Vector2.new(0.5, 1)
 		moneyContainer.Position = UDim2.new(0.5, 0, 1, -EDGE)
+		crystalContainer.AnchorPoint = Vector2.new(0.5, 1)
+		crystalContainer.Position = UDim2.new(0.5, 0, 1, -(EDGE + moneyHeight + CRYSTAL_GAP))
 	else
 		moneyContainer.AnchorPoint = Vector2.new(0, 1)
 		moneyContainer.Position = UDim2.new(0, 16, 1, -16)
+		crystalContainer.AnchorPoint = Vector2.new(0, 0.5)
+		crystalContainer.Position = UDim2.new(0, 16 + MONEY_SIZE.X * moneyScale + CRYSTAL_GAP, 1, -(16 + moneyHeight / 2))
 	end
-	-- Compact: the hint sits right above the money (both bottom-centre).
-	local moneyHeight = MONEY_SIZE.Y * Layout.fitScale(MONEY_SIZE, 8)
-	local hintBottom = if isCompact then EDGE + moneyHeight + 4 else 96
+	-- The hint sits right above the money (and the crystals on compact screens).
+	local hintBottom = if isCompact then EDGE + moneyHeight + crystalHeight + CRYSTAL_GAP + 4 else 16 + moneyHeight + 12
 	heldHint.Position = UDim2.new(0.5, 0, 1, -hintBottom)
 
 	-- Compact screens: windows open beside the menu (so it stays usable) and cover the
@@ -411,11 +483,13 @@ local function applyLayout()
 	local isCoveredByWindow = isCompact and UIManager.isAnyOpen()
 	sideColumn.Visible = not isCoveredByWindow
 	moneyContainer.Visible = not isCoveredByWindow
+	crystalContainer.Visible = not isCoveredByWindow
 end
 
 function Hud.start()
 	screenGui = Components.screenGui("Hud", 1)
 	buildMoney()
+	buildCrystals()
 	buildSideColumn()
 	buildHeldHint()
 	applyLayout()
