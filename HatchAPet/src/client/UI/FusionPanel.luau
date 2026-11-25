@@ -152,7 +152,7 @@ end
 
 --[[
 	What the result's category means: "🦴 Primordial: Fossil Digger Lv2", a Hybrid that
-	keeps its parents' abilities, or a category whose ability is not in the game yet.
+	keeps its parents' abilities ("coming soon" is a fallback for a category without one).
 ]]
 local function describeAbility(resultPet): string
 	local category = PetInfo.getCategory(resultPet)

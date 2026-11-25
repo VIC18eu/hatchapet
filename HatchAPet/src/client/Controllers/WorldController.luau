@@ -1,6 +1,7 @@
 --[[
 	Client-side world presentation (purely cosmetic, never replicated):
 	  - pets wander and hop inside their pen, flap wings, wag tails, floaters bob
+	    (and run while a Stampede sets their "RushUntil" attribute)
 	  - rainbow / aura modifier animation
 	  - DNA machine helix and incubator capsules spin
 	  - prompts on other players' plots are hidden, except incubator help prompts
@@ -22,6 +23,10 @@ local TURN_SPEED = 6
 local HOP_HEIGHT = 0.35
 local HOP_FREQUENCY = 9
 local IDLE_TIME_RANGE = { 1.5, 5 }
+-- Stampede ability: while a pet's "RushUntil" attribute (server time) is ahead, it runs
+-- this many times faster, hops higher and never stops to idle.
+local RUSH_SPEED_MULTIPLIER = 4
+local RUSH_HOP_MULTIPLIER = 1.8
 local CAPSULE_SPIN_SPEED = 1.2
 -- Incubator labels: readable across your own plot, only up close on other plots.
 local OWN_LABEL_DISTANCE = 150
@@ -274,8 +279,17 @@ local function animateParts(state: WanderState, pivot: CFrame, now: number)
 	end
 end
 
+local function isRushing(state: WanderState): boolean
+	local rushUntil = state.model:GetAttribute("RushUntil")
+	return type(rushUntil) == "number" and rushUntil > workspace:GetServerTimeNow()
+end
+
 local function updatePet(state: WanderState, deltaTime: number, now: number)
 	local hopOffset = 0
+	local rushing = isRushing(state)
+	if rushing and not state.target then
+		state.target = pickTarget(state)
+	end
 	if state.target then
 		local toTarget = (state.target - state.position) * Vector3.new(1, 0, 1)
 		local distance = toTarget.Magnitude
@@ -283,14 +297,15 @@ local function updatePet(state: WanderState, deltaTime: number, now: number)
 			state.target = nil
 			state.idleUntil = now + random:NextNumber(IDLE_TIME_RANGE[1], IDLE_TIME_RANGE[2])
 		else
-			local step = math.min(distance, WALK_SPEED * deltaTime)
+			local speed = if rushing then WALK_SPEED * RUSH_SPEED_MULTIPLIER else WALK_SPEED
+			local step = math.min(distance, speed * deltaTime)
 			state.position += toTarget.Unit * step
 			-- Pets face -Z, so the yaw that looks along `toTarget` is atan2(-x, -z).
 			local targetYaw = math.atan2(-toTarget.X, -toTarget.Z)
 			local yawDelta = (targetYaw - state.yaw + math.pi) % (math.pi * 2) - math.pi
 			state.yaw += yawDelta * math.min(1, TURN_SPEED * deltaTime)
-			state.hopPhase += deltaTime * HOP_FREQUENCY
-			hopOffset = math.abs(math.sin(state.hopPhase)) * HOP_HEIGHT
+			state.hopPhase += deltaTime * HOP_FREQUENCY * (if rushing then 2 else 1)
+			hopOffset = math.abs(math.sin(state.hopPhase)) * HOP_HEIGHT * (if rushing then RUSH_HOP_MULTIPLIER else 1)
 		end
 	elseif now >= state.idleUntil then
 		state.target = pickTarget(state)

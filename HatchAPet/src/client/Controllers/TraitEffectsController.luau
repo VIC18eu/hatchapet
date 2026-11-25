@@ -8,7 +8,11 @@
 	  Lightning        - a bolt from the sky onto the pet, flash and "+$" popup
 	  Stork            - a little bird flies from the pet to the incubator, feathers burst
 	  Fossil           - a puff of dirt where the fossil popped out
-	  FossilCollected  - "+$" popup (golden for the Golden Fossil)
+	  Bottle           - a splash of water where the bottle washed up
+	  StarFall         - a star streaks down from the sky and lands in the pen
+	  PickupCollected  - sparkles and a popup with what the pickup gave (server text)
+	  Stampede         - the Wild pets run fast (attribute "RushUntil", WorldController),
+	                     kick up dust, and the owner sees the payout
 	  Pinata / PinataHit / PinataBreak - confetti, wobble and popups
 ]]
 
@@ -33,12 +37,28 @@ local BOLT_SEGMENTS = 7
 local BOLT_SECONDS = 0.35
 local STORK_FLIGHT_SECONDS = 1.3
 local STORK_ARC_HEIGHT = 9
+local STAR_FALL_HEIGHT = 80
+local STAR_FALL_OFFSET = 45
+local DUST_PUFFS_PER_RUNNER = 4
 
 local MONEY_COLOR = Color3.fromRGB(120, 255, 90)
 local GOLD_COLOR = Color3.fromRGB(255, 210, 60)
 local ELECTRIC_COLOR = Color3.fromRGB(255, 240, 120)
 local DIRT_COLOR = Color3.fromRGB(122, 86, 52)
 local STORK_COLOR = Color3.fromRGB(245, 245, 250)
+local WATER_COLOR = Color3.fromRGB(90, 190, 255)
+local FOAM_COLOR = Color3.fromRGB(225, 245, 255)
+local STAR_COLOR = Color3.fromRGB(255, 230, 110)
+local CRYSTAL_COLOR = Color3.fromRGB(120, 220, 255)
+local DUST_COLOR = Color3.fromRGB(196, 170, 120)
+-- Popup colours for the `tone` of a PickupCollected effect.
+local TONE_COLORS: { [string]: Color3 } = {
+	money = MONEY_COLOR,
+	gold = GOLD_COLOR,
+	crystal = CRYSTAL_COLOR,
+	ocean = WATER_COLOR,
+	star = STAR_COLOR,
+}
 local CONFETTI_COLORS = {
 	Color3.fromRGB(255, 90, 160),
 	Color3.fromRGB(255, 210, 60),
@@ -281,15 +301,101 @@ local function onFossil(payload, isOwner: boolean)
 	end
 end
 
-local function onFossilCollected(payload, isOwner: boolean)
+local function onBottle(payload, isOwner: boolean)
 	local position = payload.position
 	if typeof(position) ~= "Vector3" or not isVisible(position) then
 		return
 	end
-	local color = if payload.isGolden then GOLD_COLOR else MONEY_COLOR
-	burst(position + Vector3.new(0, 1, 0), { color, Color3.new(1, 1, 1) }, if payload.isGolden then 24 else 10, 16, 0.35)
-	if isOwner then
-		popup(position + Vector3.new(0, 3, 0), getMoneyText(payload.amount, if payload.isGolden then "🌟" else "🦴"), color)
+	burst(position + Vector3.new(0, 0.5, 0), { WATER_COLOR, FOAM_COLOR }, 16, 13, 0.35)
+	if isOwner and isAudible(position) then
+		SoundController.play("Insert", { playbackSpeed = 1.3 })
+	end
+end
+
+-- A glowing star with a fading trail that streaks down onto `target` in `seconds`.
+local function onStarFall(payload, isOwner: boolean)
+	local target = payload.position
+	if typeof(target) ~= "Vector3" or not isVisible(target) then
+		return
+	end
+	local seconds = math.max(0.2, tonumber(payload.seconds) or 1)
+	local start = target + Vector3.new(random:NextNumber(-1, 1) * STAR_FALL_OFFSET, STAR_FALL_HEIGHT, random:NextNumber(-1, 1) * STAR_FALL_OFFSET)
+	local star = effectPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.6, Color = STAR_COLOR, Material = Enum.Material.Neon, Position = start })
+	local light = Instance.new("PointLight")
+	light.Color = STAR_COLOR
+	light.Brightness = 4
+	light.Range = 22
+	light.Parent = star
+
+	local startedAt = os.clock()
+	local lastTrailAt = 0
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local now = os.clock()
+		local progress = math.min(1, (now - startedAt) / seconds)
+		local position = start:Lerp(target, progress * progress)
+		star.Position = position
+		if now - lastTrailAt > 0.03 then
+			lastTrailAt = now
+			local trail = effectPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.9, Color = STAR_COLOR, Material = Enum.Material.Neon, Position = position })
+			TweenService:Create(trail, TweenInfo.new(0.4), { Size = Vector3.one * 0.1, Transparency = 1 }):Play()
+			Debris:AddItem(trail, 0.5)
+		end
+		if progress >= 1 then
+			connection:Disconnect()
+			star:Destroy()
+			burst(target + Vector3.new(0, 0.5, 0), { STAR_COLOR, Color3.new(1, 1, 1) }, 22, 18, 0.35)
+			if isOwner or isAudible(target) then
+				SoundController.play("Zap", { playbackSpeed = 1.6 })
+			end
+		end
+	end)
+end
+
+local function onPickupCollected(payload, isOwner: boolean)
+	local position = payload.position
+	if typeof(position) ~= "Vector3" or not isVisible(position) then
+		return
+	end
+	local color = TONE_COLORS[payload.tone] or MONEY_COLOR
+	burst(position + Vector3.new(0, 1, 0), { color, Color3.new(1, 1, 1) }, if payload.tone == "gold" then 24 else 12, 16, 0.35)
+	if isOwner and type(payload.text) == "string" then
+		popup(position + Vector3.new(0, 3, 0), payload.text, color)
+		SoundController.play(if payload.tone == "money" or payload.tone == "gold" then "Coins" else "Success")
+	end
+end
+
+local function onStampede(payload, isOwner: boolean)
+	if type(payload.runners) ~= "table" then
+		return
+	end
+	local rushUntil = workspace:GetServerTimeNow() + (tonumber(payload.seconds) or 4)
+	local firstTop: Vector3? = nil
+	for _, uid in payload.runners do
+		local model = if type(uid) == "string" then findPetModel(payload.ownerUserId, uid) else nil
+		if not model then
+			continue
+		end
+		local top = getTopOf(model)
+		if not isVisible(top) then
+			continue
+		end
+		firstTop = firstTop or top
+		model:SetAttribute("RushUntil", rushUntil)
+		-- Dust puffs while the pet runs (read its position again each time).
+		task.spawn(function()
+			for _ = 1, DUST_PUFFS_PER_RUNNER do
+				if not model.Parent then
+					return
+				end
+				local pivot = model:GetPivot().Position
+				burst(pivot, { DUST_COLOR, Color3.fromRGB(160, 136, 96) }, 5, 8, 0.4)
+				task.wait(0.8)
+			end
+		end)
+	end
+	if isOwner and firstTop then
+		popup(firstTop + Vector3.new(0, 2, 0), `{getMoneyText(payload.amount, "🐾")} x{tonumber(payload.kinds) or 1} kinds`, MONEY_COLOR)
 		SoundController.play("Coins")
 	end
 end
@@ -376,7 +482,10 @@ local HANDLERS: { [string]: (any, boolean) -> () } = {
 	Lightning = onLightning,
 	Stork = onStork,
 	Fossil = onFossil,
-	FossilCollected = onFossilCollected,
+	Bottle = onBottle,
+	StarFall = onStarFall,
+	PickupCollected = onPickupCollected,
+	Stampede = onStampede,
 	Pinata = onPinata,
 	PinataHit = onPinataHit,
 	PinataBreak = onPinataBreak,
