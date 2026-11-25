@@ -87,9 +87,32 @@ for _, species in SPECIES_LIST do
 	table.insert(speciesByRarity[species.rarityId], species)
 end
 
+-- Lowest to highest base income; ties keep the config order.
+local configOrder: { [PetSpecies]: number } = {}
+for index, species in SPECIES_LIST do
+	configOrder[species] = index
+end
+local function sortByIncome(list: { PetSpecies })
+	table.sort(list, function(a, b)
+		if a.baseIncome ~= b.baseIncome then
+			return a.baseIncome < b.baseIncome
+		end
+		return configOrder[a] < configOrder[b]
+	end)
+end
+
+local speciesByIncome = table.clone(SPECIES_LIST)
+sortByIncome(speciesByIncome)
+for _, list in speciesByRarity do
+	sortByIncome(list)
+end
+
 local Pets = {
 	List = SPECIES_LIST,
 	ById = speciesById,
+	-- Every species from the lowest to the highest base income (Index order).
+	ByIncome = speciesByIncome,
+	-- Species of each rarity, lowest to highest base income (odds lists).
 	ByRarity = speciesByRarity,
 }
 

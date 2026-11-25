@@ -73,24 +73,6 @@ end
 
 local MODIFIER_ROWS = getModifierRows()
 
--- Species from the lowest to the highest base income (ties keep the config order).
-local function getSpeciesByIncome(): { Pets.PetSpecies }
-	local configOrder = {}
-	for index, species in Pets.List do
-		configOrder[species] = index
-	end
-	local sorted = table.clone(Pets.List)
-	table.sort(sorted, function(a, b)
-		if a.baseIncome ~= b.baseIncome then
-			return a.baseIncome < b.baseIncome
-		end
-		return configOrder[a] < configOrder[b]
-	end)
-	return sorted
-end
-
-local SPECIES_BY_INCOME = getSpeciesByIncome()
-
 local function getLongestRowLength(): number
 	local longest = 0
 	for _, row in MODIFIER_ROWS do
@@ -283,7 +265,7 @@ local function render(state)
 	discoveredLabel.Text = `Discovered {discoveredCount}/{#Pets.List}`
 
 	Components.clearChildren(grid, { "UICorner", "UIPadding", "UIGridLayout" })
-	for order, species in SPECIES_BY_INCOME do
+	for order, species in Pets.ByIncome do
 		buildCard(species, order, discovered[species.id])
 	end
 end
