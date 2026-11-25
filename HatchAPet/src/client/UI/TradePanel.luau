@@ -456,22 +456,31 @@ end
 
 function TradePanel.start()
 	screenGui = Components.screenGui("TradeUI", 15)
+	-- Top-centre, clear of the HUD menu (left) and side column (right) on every screen.
 	requestList = Components.create("Frame", {
 		Size = UDim2.fromOffset(320, 400),
-		Position = UDim2.new(1, -16, 0, 120),
-		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(0.5, 0.2),
+		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		Parent = screenGui,
 	}, { Components.create("UIListLayout", { Padding = UDim.new(0, 8) }) })
 	Components.adaptiveScale(requestList)
 
+	-- Wrapper carries the adaptive scale; the button's own UIScale is its press effect.
+	local returnWrapper = Components.create("Frame", {
+		Name = "ReturnWrapper",
+		Size = UDim2.fromOffset(260, 54),
+		Position = UDim2.new(0.5, 0, 0, 12),
+		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundTransparency = 1,
+		Parent = screenGui,
+	})
+	Components.adaptiveScale(returnWrapper)
 	returnButton = Components.button({
 		text = "🤝 BACK TO TRADE",
 		color = TRADE_COLOR,
-		size = UDim2.fromOffset(260, 54),
-		position = UDim2.new(0.5, 0, 0, 16),
-		anchorPoint = Vector2.new(0.5, 0),
-		parent = screenGui,
+		size = UDim2.fromScale(1, 1),
+		parent = returnWrapper,
 		onClick = function()
 			UIManager.open(TRADE_PANEL)
 		end,

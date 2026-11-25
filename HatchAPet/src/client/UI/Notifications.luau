@@ -291,7 +291,8 @@ function Notifications.start()
 	toastList = Components.create("Frame", {
 		Name = "Toasts",
 		Size = UDim2.fromOffset(520, 220),
-		Position = UDim2.new(0.5, 0, 0, 200),
+		-- Scale-based so toasts sit in the same band on phones and PC.
+		Position = UDim2.fromScale(0.5, 0.3),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundTransparency = 1,
 		Parent = screenGui,

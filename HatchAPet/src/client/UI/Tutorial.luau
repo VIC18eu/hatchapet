@@ -27,6 +27,7 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local Remotes = require(Shared.Remotes)
 
 local Components = require(script.Parent.Components)
+local Layout = require(script.Parent.Layout)
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local StateController = require(script.Parent.Parent.Controllers.StateController)
 local Theme = require(script.Parent.Theme)
@@ -47,6 +48,9 @@ local CARD_HEIGHT = 132
 -- Narrow enough to leave the open panel's close button uncovered.
 local CARD_COMPACT_WIDTH = 500
 local CARD_COMPACT_HEIGHT = 74
+local CARD_TOP = 10
+-- Gap between the card and an open panel, which moves below the card.
+local CARD_RESERVE_GAP = 8
 -- The end-of-tutorial recap hides itself after this long.
 local RECAP_SECONDS = 10
 local GUIDE_COLOR = Color3.fromRGB(255, 220, 40)
@@ -68,6 +72,7 @@ local currentStep: Step? = nil
 local lastStepId: string? = nil
 
 local card: Frame
+local cardScaler: UIScale
 local stepLabel: TextLabel
 local titleLabel: TextLabel
 local textLabel: TextLabel
@@ -340,14 +345,14 @@ local function buildCard(screenGui: ScreenGui)
 	card = Components.create("Frame", {
 		Name = "StepCard",
 		Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT),
-		Position = UDim2.new(0.5, 0, 0, 10),
+		Position = UDim2.new(0.5, 0, 0, CARD_TOP),
 		AnchorPoint = Vector2.new(0.5, 0),
 		BackgroundColor3 = Theme.OUTLINE,
 		BackgroundTransparency = 0.1,
 		Visible = false,
 		Parent = screenGui,
 	}, { Components.corner(18), Components.stroke(4, GUIDE_COLOR) })
-	Components.adaptiveScale(card)
+	cardScaler = Components.adaptiveScale(card)
 
 	stepLabel = Components.label({ Text = "", Size = UDim2.fromOffset(150, 24), Position = UDim2.fromOffset(16, 8), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = GUIDE_COLOR, Parent = card })
 	titleLabel = Components.label({ Text = "", Size = UDim2.new(1, -120, 0, 38), Position = UDim2.fromOffset(16, 30), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
@@ -464,8 +469,9 @@ local function showStep(nextStep: Step?)
 	local stepId = step and step.id
 	card.Visible = step ~= nil
 
+	local reservedHeight = 0
 	if step then
-		-- With a panel open, only the title shows so the card never covers the panel.
+		-- With a panel open, only the title shows and the panel moves below the card.
 		local isCompact = UIManager.isAnyOpen()
 		card.Size = if isCompact
 			then UDim2.fromOffset(CARD_COMPACT_WIDTH, CARD_COMPACT_HEIGHT)
@@ -474,7 +480,12 @@ local function showStep(nextStep: Step?)
 		stepLabel.Text = `STEP {step.number}/{TOTAL_STEPS}`
 		titleLabel.Text = step.title or ""
 		textLabel.Text = step.text or ""
+		if isCompact then
+			local cardScale = cardScaler:GetAttribute("TargetScale") or 1
+			reservedHeight = CARD_TOP + CARD_COMPACT_HEIGHT * cardScale + CARD_RESERVE_GAP
+		end
 	end
+	Layout.setReserve("Top", "Tutorial", reservedHeight)
 	if stepId ~= lastStepId then
 		lastStepId = stepId
 		if step then

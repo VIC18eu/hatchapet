@@ -26,6 +26,7 @@ local Remotes = require(Shared.Remotes)
 
 local AdminController = require(script.Parent.Parent.Controllers.AdminController)
 local Components = require(script.Parent.Components)
+local Layout = require(script.Parent.Layout)
 local Notifications = require(script.Parent.Notifications)
 local PanelWidgets = require(script.Parent.PanelWidgets)
 local Theme = require(script.Parent.Theme)
@@ -1068,6 +1069,14 @@ local function buildHud()
 			AdminController.spectate(nil)
 		end
 	end
+	-- Compact screens: an open window reaches the top-right corner, where these buttons sit.
+	local function refreshPlacement()
+		wrapper.Visible = not (Layout.isCompact() and UIManager.isAnyOpen())
+	end
+	Layout.changed:connect(refreshPlacement)
+	UIManager.changed:connect(refreshPlacement)
+	refreshPlacement()
+
 	localPlayer:GetAttributeChangedSignal("AdminRole"):Connect(function()
 		refreshVisibility()
 		-- Sections depend on the role; rebuild what is cached.

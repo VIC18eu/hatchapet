@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 
 local PetFactory = require(ReplicatedStorage.Shared.PetFactory)
 local SoundController = require(script.Parent.Parent.Controllers.SoundController)
+local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
 
 local PRESS_TWEEN = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -61,22 +62,35 @@ function Components.padding(pixels: number): UIPadding
 	return Components.create("UIPadding", { PaddingTop = amount, PaddingBottom = amount, PaddingLeft = amount, PaddingRight = amount })
 end
 
+export type AdaptiveScaleOptions = {
+	-- Pixels kept free around the element when it has to shrink to fit (default 8).
+	margin: number?,
+	-- Also keep out of the reserved bands (windows: tutorial card, compact HUD menu).
+	avoidReserves: boolean?,
+}
+
 --[[
-	Adds a UIScale to a top-level frame so offset-sized UI stays proportional to the
-	reference resolution (phones get smaller UI). It scales around the frame's AnchorPoint,
-	so corner-anchored HUD pieces stay in their corners. popIn animates towards
-	the "TargetScale" attribute so the two never fight.
+	Adds a UIScale to a top-level element so its offset-sized design stays proportional to
+	the reference resolution (Layout.getScale; phones get smaller UI) and never outgrows
+	the safe area: it shrinks further when its offset size would not fit (Layout.fitScale).
+	It scales around the element's AnchorPoint, so corner-anchored HUD pieces stay in their
+	corners. popIn animates towards the "TargetScale" attribute so the two never fight.
 ]]
-function Components.adaptiveScale(guiObject: GuiObject): UIScale
+function Components.adaptiveScale(guiObject: GuiObject, options: AdaptiveScaleOptions?): UIScale
 	local uiScale = Components.create("UIScale", { Name = "AdaptiveScale", Parent = guiObject })
-	local camera = workspace.CurrentCamera
+	local margin = if options and options.margin then options.margin else 8
+	local avoidReserves = options ~= nil and options.avoidReserves == true
 	local function updateScale()
-		local viewport = camera.ViewportSize
-		local ratio = math.clamp(math.min(viewport.X / Theme.REFERENCE_SIZE.X, viewport.Y / Theme.REFERENCE_SIZE.Y), 0.55, 1.3)
-		uiScale:SetAttribute("TargetScale", ratio)
-		uiScale.Scale = ratio
+		local designSize = Vector2.new(guiObject.Size.X.Offset, guiObject.Size.Y.Offset)
+		local targetScale = Layout.fitScale(designSize, margin, avoidReserves)
+		uiScale:SetAttribute("TargetScale", targetScale)
+		uiScale.Scale = targetScale
 	end
-	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+	local layoutConnection = Layout.changed:connect(updateScale)
+	guiObject:GetPropertyChangedSignal("Size"):Connect(updateScale)
+	guiObject.Destroying:Connect(function()
+		layoutConnection:disconnect()
+	end)
 	updateScale()
 	return uiScale
 end
@@ -161,6 +175,8 @@ export type ButtonOptions = {
 	layoutOrder: number?,
 	parent: Instance?,
 	onClick: (() -> ())?,
+	-- Square tile: big icon on top, short caption below (compact menus).
+	isTile: boolean?,
 }
 
 --[[
@@ -184,26 +200,44 @@ function Components.button(options: ButtonOptions): TextButton
 	})
 
 	local hasIcon = options.icon ~= nil
-	if hasIcon then
-		local iconView = Components.icon(options.icon :: string, {
+	if options.isTile and hasIcon then
+		Components.icon(options.icon :: string, {
 			Name = "Icon",
-			Size = UDim2.fromScale(0.8, 0.8),
-			SizeConstraint = Enum.SizeConstraint.RelativeYY,
-			Position = UDim2.new(0, 6, 0.5, 0),
-			AnchorPoint = Vector2.new(0, 0.5),
+			Size = UDim2.fromScale(0.62, 0.62),
+			SizeConstraint = Enum.SizeConstraint.RelativeXX,
+			Position = UDim2.fromScale(0.5, 0.06),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Parent = button,
 		})
-		iconView.Parent = button
+		Components.label({
+			Name = "Label",
+			Text = options.text,
+			Size = UDim2.fromScale(0.94, 0.3),
+			Position = UDim2.new(0.5, 0, 1, -4),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Parent = button,
+		})
+	else
+		if hasIcon then
+			Components.icon(options.icon :: string, {
+				Name = "Icon",
+				Size = UDim2.fromScale(0.8, 0.8),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY,
+				Position = UDim2.new(0, 6, 0.5, 0),
+				AnchorPoint = Vector2.new(0, 0.5),
+				Parent = button,
+			})
+		end
+		Components.label({
+			Name = "Label",
+			Text = options.text,
+			Size = if hasIcon then UDim2.fromScale(0.62, 0.7) else UDim2.fromScale(0.9, 0.7),
+			Position = if hasIcon then UDim2.new(1, -8, 0.5, 0) else UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = if hasIcon then Vector2.new(1, 0.5) else Vector2.new(0.5, 0.5),
+			TextXAlignment = if hasIcon then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center,
+			Parent = button,
+		})
 	end
-
-	Components.label({
-		Name = "Label",
-		Text = options.text,
-		Size = if hasIcon then UDim2.fromScale(0.62, 0.7) else UDim2.fromScale(0.9, 0.7),
-		Position = if hasIcon then UDim2.new(1, -8, 0.5, 0) else UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = if hasIcon then Vector2.new(1, 0.5) else Vector2.new(0.5, 0.5),
-		TextXAlignment = if hasIcon then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center,
-		Parent = button,
-	})
 
 	Components.addPressEffect(button)
 	button.Activated:Connect(function()
@@ -313,7 +347,13 @@ function Components.popIn(guiObject: GuiObject)
 	local scale = guiObject:FindFirstChildOfClass("UIScale") or Components.create("UIScale", { Parent = guiObject })
 	local targetScale = scale:GetAttribute("TargetScale") or 1
 	scale.Scale = targetScale * 0.3
-	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+	local tween = TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale })
+	-- The layout may change mid-animation (e.g. a window moving below the tutorial card):
+	-- end on the latest target, not the one the tween started with.
+	tween.Completed:Connect(function()
+		scale.Scale = scale:GetAttribute("TargetScale") or targetScale
+	end)
+	tween:Play()
 end
 
 function Components.clearChildren(parent: Instance, keepClassNames: { string }?)

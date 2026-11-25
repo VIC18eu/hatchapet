@@ -1,13 +1,24 @@
 --[[
 	Owns the panels ScreenGui and guarantees only one panel is open at a time.
 	Panels are created with UIManager.createWindow and opened by name.
+
+	Windows are designed at a fixed reference size and always fit the screen: they scale
+	down on small screens (phones) and sit centred in the space left by the reserved
+	bands (Layout.setReserve: the tutorial card on top, the compact HUD menu on the left).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Components = require(script.Parent.Components)
+local Layout = require(script.Parent.Layout)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Theme = require(script.Parent.Theme)
+
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
+
+-- Space kept around a window (its close button pokes out of the corner).
+local WINDOW_MARGIN = 14
 
 export type Window = {
 	name: string,
@@ -17,11 +28,24 @@ export type Window = {
 	closed: any,
 }
 
-local UIManager = {}
+local UIManager = {
+	changed = Signal.new(), -- (openWindowName?) a window opened or closed
+}
 
 local panelsGui: ScreenGui? = nil
 local windows: { [string]: Window } = {}
 local openWindowName: string? = nil
+
+--[[
+	On touch screens the thumbstick and jump button would sit on top of (or under) an
+	open window, so they are hidden while one is open: you don't walk inside a menu.
+]]
+local function onOpenWindowChanged()
+	if UserInputService.TouchEnabled then
+		GuiService.TouchControlsEnabled = openWindowName == nil
+	end
+	UIManager.changed:fire(openWindowName)
+end
 
 local function getPanelsGui(): ScreenGui
 	if not panelsGui then
@@ -42,13 +66,23 @@ function UIManager.createWindow(options: {
 	local frame = Components.create("Frame", {
 		Name = options.name,
 		Size = UDim2.fromOffset(options.size.X, options.size.Y),
-		Position = UDim2.fromScale(0.5, 0.52),
+		Position = UDim2.fromScale(0.5, 0.5),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		BackgroundColor3 = Theme.PANEL,
+		-- Sinks taps so they never reach the world or touch controls behind the window.
+		Active = true,
 		Visible = false,
 		Parent = getPanelsGui(),
 	}, { Components.corner(20), Components.stroke(4) })
-	Components.adaptiveScale(frame)
+	Components.adaptiveScale(frame, { margin = WINDOW_MARGIN, avoidReserves = true })
+	-- Centre the window in the space left by the reserved bands (tutorial card, HUD menu).
+	local function placeWindow()
+		local safeSize = Layout.getSafeSize()
+		local left, top = Layout.getReserve("Left"), Layout.getReserve("Top")
+		frame.Position = UDim2.fromOffset(left + (safeSize.X - left) / 2, top + (safeSize.Y - top) / 2)
+	end
+	Layout.changed:connect(placeWindow)
+	placeWindow()
 
 	local header = Components.create("Frame", {
 		Name = "Header",
@@ -122,6 +156,7 @@ function UIManager.open(name: string)
 	window.frame.Visible = true
 	Components.popIn(window.frame)
 	window.opened:fire()
+	onOpenWindowChanged()
 end
 
 function UIManager.close(name: string)
@@ -134,6 +169,9 @@ function UIManager.close(name: string)
 		openWindowName = nil
 	end
 	window.closed:fire()
+	if openWindowName == nil then
+		onOpenWindowChanged()
+	end
 end
 
 function UIManager.toggle(name: string)
