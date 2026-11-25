@@ -1,14 +1,17 @@
 --[[
-	Client-side helpers of the Trade Plaza (cosmetic / local only):
+	Client-side trading helpers (cosmetic / local only):
 	  - a "Trade" prompt on every other player's character (created locally, never
-	    replicated), so walking up to someone is enough to send a request;
-	  - booth "Manage" prompts are hidden on booths that are not yours.
+	    replicated), so walking up to someone is enough to send a request. Runs in the
+	    zoo and in the Trade Plaza;
+	  - Trade Plaza only: booth "Manage" prompts are hidden on booths that are not yours.
 ]]
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 
-local Signal = require(game:GetService("ReplicatedStorage").Shared.Util.Signal)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Signal = require(Shared.Util.Signal)
+local Worlds = require(Shared.Config.Worlds)
 
 local localPlayer = Players.LocalPlayer
 
@@ -98,6 +101,9 @@ function TradeWorldController.start()
 		end
 	end)
 
+	if not Worlds.isTradeWorld() then
+		return
+	end
 	-- Booths stream in and out, so watch them as they arrive.
 	task.spawn(function()
 		local world = workspace:WaitForChild("TradeWorld", 60)

@@ -262,8 +262,31 @@ function PenService.takePet(player: Player, uid: string): any?
 	data.pets[uid] = nil
 	pet.isInPen = false
 	despawnPetModel(player, uid)
+	-- A pet that is gone can't stay in an open trade offer.
+	if services.TradeService then
+		services.TradeService.withdrawPet(player, uid)
+	end
 	refresh(player)
 	return pet
+end
+
+--[[
+	Removes the pen models of pets that left the pen or the player (e.g. traded away,
+	see TradeService) and refreshes the pen sign. Never yields.
+]]
+function PenService.syncModels(player: Player)
+	local data = services.DataService.get(player)
+	local models = petModels[player]
+	if not data or not models then
+		return
+	end
+	for uid in models do
+		local pet = data.pets[uid]
+		if not pet or not pet.isInPen then
+			despawnPetModel(player, uid)
+		end
+	end
+	refresh(player)
 end
 
 function PenService.expand(player: Player): (boolean, string?)

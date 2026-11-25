@@ -28,6 +28,8 @@ local MAIN_WORLD_SERVICES = {
 	"DnaService",
 	"FusionService",
 	"SellService",
+	-- Player trades also work in the zoo (booths stay in the Trade Plaza).
+	"TradeService",
 	"RewardService",
 	"QuestService",
 	"LeaderboardService",

@@ -1,6 +1,7 @@
 --[[
-	Trading UI (Trade Plaza only):
-	  - "TradePlayers" window: everyone in the server with a TRADE button;
+	Trading UI (zoo and Trade Plaza):
+	  - "TradePlayers" window: everyone in the server with a TRADE button (in the zoo
+	    it also has a button to travel to the Trade Plaza);
 	  - incoming request cards (Accept / Decline, with the time left);
 	  - "Trade" window: both offers, your pets to add, money, READY and the countdown;
 	  - a summary card when a trade completes.
@@ -17,6 +18,7 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Remotes = require(Shared.Remotes)
 local TradeConfig = require(Shared.Config.Trade)
+local Worlds = require(Shared.Config.Worlds)
 
 local Components = require(script.Parent.Components)
 local Notifications = require(script.Parent.Notifications)
@@ -26,12 +28,15 @@ local SoundController = require(script.Parent.Parent.Controllers.SoundController
 local StateController = require(script.Parent.Parent.Controllers.StateController)
 local Theme = require(script.Parent.Theme)
 local TradeWorldController = require(script.Parent.Parent.Controllers.TradeWorldController)
+local TravelDialog = require(script.Parent.TravelDialog)
 local UIManager = require(script.Parent.UIManager)
 
 local localPlayer = Players.LocalPlayer
+local isZoo = not Worlds.isTradeWorld()
 
 local TRADE_PANEL = "Trade"
 local PLAYERS_PANEL = "TradePlayers"
+local PLAZA_BUTTON_HEIGHT = 56
 local MAX_INVENTORY_CARDS = 80
 local CONFIRM_CANCEL_SECONDS = 3
 local TRADE_COLOR = Color3.fromRGB(255, 170, 30)
@@ -193,7 +198,10 @@ local function renderPlayersList()
 		end })
 	end
 	if #others == 0 then
-		Components.label({ Text = "Nobody else is here yet...\nWait for more traders to arrive!", Size = UDim2.new(1, -20, 0, 60), TextColor3 = Theme.TEXT_DARK, Parent = playersList })
+		local emptyText = if isZoo
+			then "Nobody else is in this server...\nVisit the Trade Plaza to meet more traders!"
+			else "Nobody else is here yet...\nWait for more traders to arrive!"
+		Components.label({ Text = emptyText, Size = UDim2.new(1, -20, 0, 60), TextColor3 = Theme.TEXT_DARK, Parent = playersList })
 	end
 end
 
@@ -472,6 +480,21 @@ function TradePanel.start()
 
 	local playersWindow = UIManager.createWindow({ name = PLAYERS_PANEL, title = "TRADE WITH...", icon = "Trade", color = TRADE_COLOR, size = Vector2.new(480, 480) })
 	playersList = PanelWidgets.scrollList(playersWindow.content)
+	if isZoo then
+		playersList.Size = UDim2.new(1, 0, 1, -(PLAZA_BUTTON_HEIGHT + 10))
+		Components.button({
+			text = "🏪 GO TO TRADE PLAZA",
+			color = Theme.PINK,
+			size = UDim2.new(1, 0, 0, PLAZA_BUTTON_HEIGHT),
+			position = UDim2.fromScale(0, 1),
+			anchorPoint = Vector2.new(0, 1),
+			parent = playersWindow.content,
+			onClick = function()
+				UIManager.close(PLAYERS_PANEL)
+				TravelDialog.open("Trade")
+			end,
+		})
+	end
 	playersWindow.opened:connect(renderPlayersList)
 	Players.PlayerAdded:Connect(function()
 		if UIManager.isOpen(PLAYERS_PANEL) then

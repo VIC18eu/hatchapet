@@ -1,10 +1,10 @@
 --[[
 	Moves pet records between two players' data (trades and booth sales).
 
-	Only used in the Trade Plaza, where there are no pen models: a pet that changes
-	owner always lands in the new owner's inventory (isInPen = false) and the new owner
-	discovers its species in the Index. Nothing here yields, so a caller can validate
-	and transfer in one uninterrupted step.
+	A pet that changes owner always lands in the new owner's inventory (isInPen = false)
+	and the new owner discovers its species in the Index. Only data moves here: in the
+	zoo the caller removes the giver's pen models afterwards (PenService.syncModels).
+	Nothing here yields, so a caller can validate and transfer in one uninterrupted step.
 ]]
 
 local Shared = game:GetService("ReplicatedStorage").Shared

@@ -3,8 +3,9 @@
 	server event timer (bottom-right), playtime gift (right), held-DNA hint (bottom),
 	running fusion timer (right).
 
-	The menu depends on the world: the zoo has the full menu plus a Trade button; the
-	Trade Plaza only shows what works there (pets, index, trading, booth, way home).
+	The menu depends on the world: the zoo has the full menu plus a Trade button (trade
+	here, or travel to the Trade Plaza); the Trade Plaza only shows what works there
+	(pets, index, trading, booth, way home).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,8 +49,9 @@ local MAIN_MENU: { MenuEntry } = {
 	{ key = "Rewards", panel = "Rewards", text = "Daily", icon = "Rewards", color = Theme.PINK },
 	{ key = "Quests", panel = "Quests", text = "Quests", icon = "Quests", color = Theme.YELLOW },
 	{ key = "Codes", panel = "Codes", text = "Codes", icon = "Codes", color = Theme.PURPLE },
+	-- Trade with players in this server; the list also leads to the Trade Plaza.
 	{ key = "Trade", text = "Trade", icon = "Trade", color = TRADE_COLOR, onClick = function()
-		openTravel("Trade")
+		require(script.Parent.TradePanel).openPlayersList()
 	end },
 }
 

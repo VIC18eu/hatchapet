@@ -15,6 +15,7 @@ local MAIN_WORLD_MODULES = {
 	Controllers.SoundController,
 	Controllers.WorldController,
 	Controllers.FusionController,
+	Controllers.TradeWorldController,
 	Controllers.AdminController,
 	UI.Notifications,
 	UI.Hud,
@@ -27,6 +28,7 @@ local MAIN_WORLD_MODULES = {
 	UI.RewardsPanels,
 	UI.Tutorial,
 	UI.TravelDialog,
+	UI.TradePanel,
 	UI.AdminPanel,
 }
 

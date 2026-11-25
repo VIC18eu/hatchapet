@@ -1,5 +1,7 @@
 --[[
-	Player-to-player trades in the Trade Plaza: pets (fusions included) and money.
+	Player-to-player trades of pets (fusions included) and money. Runs in both places:
+	the Trade Plaza (next to the booths) and the zoo, where traded pets leave the
+	giver's pen (PenService.syncModels) and land in the receiver's inventory.
 
 	Flow:
 	  1. A sends a request (RequestTrade); B accepts or declines (RespondToTrade).
@@ -248,6 +250,11 @@ local function execute(session: Session)
 	recordHistory(secondData, first, namesFromSecond, namesFromFirst, secondOffer.money, firstOffer.money)
 
 	closeSession(session, "completed")
+	-- In the zoo, traded pets may have been standing in the giver's pen.
+	if services.PenService then
+		services.PenService.syncModels(first)
+		services.PenService.syncModels(second)
+	end
 	for _, entry in {
 		{ player = first, partner = second, got = movedToFirst, moneyGot = secondOffer.money, gaveCount = #firstOffer.pets },
 		{ player = second, partner = first, got = movedToSecond, moneyGot = firstOffer.money, gaveCount = #secondOffer.pets },
