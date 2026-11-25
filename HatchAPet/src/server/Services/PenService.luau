@@ -13,6 +13,8 @@ local PetMath = require(Shared.PetMath)
 local Remotes = require(Shared.Remotes)
 
 local PET_PROMPT_DISTANCE = 9
+-- Billboard studs per text line.
+local LABEL_LINE_HEIGHT = 0.85
 
 local PenService = {}
 
@@ -24,7 +26,8 @@ local function toHex(color: Color3): string
 	return "#" .. color:ToHex()
 end
 
-local function buildPetLabelText(pet): string
+-- Billboard text and its line count (the billboard grows with extra lines).
+local function buildPetLabelText(pet): (string, number)
 	local rarity = PetInfo.getRarity(pet)
 	local lines = {}
 
@@ -38,17 +41,23 @@ local function buildPetLabelText(pet): string
 		table.insert(lines, table.concat(modifierNames, " "))
 	end
 
-	table.insert(lines, `<font color="{toHex(rarity.color)}">{rarity.displayName}</font>`)
+	local category = PetInfo.getCategory(pet)
+	table.insert(lines, `<font color="{toHex(rarity.color)}">{rarity.displayName}</font> {category.icon}`)
 	table.insert(lines, PetInfo.getFullName(pet))
+	local traitText = PetInfo.describeTraits(pet)
+	if traitText ~= "" then
+		table.insert(lines, `<font color="#FFE27A">{traitText}</font>`)
+	end
 	table.insert(lines, `<font color="#78FF5A">{NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet))}</font>`)
-	return table.concat(lines, "\n")
+	return table.concat(lines, "\n"), #lines
 end
 
 local function addPetBillboard(model: Model, pet)
 	local _, size = model:GetBoundingBox()
+	local text, lineCount = buildPetLabelText(pet)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "PetBillboard"
-	billboard.Size = UDim2.fromScale(7, 3.3)
+	billboard.Size = UDim2.fromScale(7, math.max(3.3, lineCount * LABEL_LINE_HEIGHT))
 	billboard.StudsOffset = Vector3.new(0, size.Y + 1.5, 0)
 	billboard.AlwaysOnTop = true
 	billboard.MaxDistance = 60
@@ -63,7 +72,7 @@ local function addPetBillboard(model: Model, pet)
 	label.TextScaled = true
 	label.RichText = true
 	label.TextColor3 = Color3.new(1, 1, 1)
-	label.Text = buildPetLabelText(pet)
+	label.Text = text
 	label.Parent = billboard
 
 	local stroke = Instance.new("UIStroke")

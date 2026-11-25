@@ -29,6 +29,7 @@ local GRID_TOP = 84
 -- A SELL button waits this long for the confirming second click.
 local SELL_CONFIRM_SECONDS = 3
 local BUTTON_HEIGHT = 40
+local TRAIT_COLOR = Color3.fromRGB(255, 226, 122)
 
 local InventoryPanel = {}
 
@@ -55,7 +56,7 @@ end
 
 local function addModifierTags(card: Frame, pet)
 	local row = Components.create("Frame", {
-		Size = UDim2.new(1, -12, 0, 20),
+		Size = UDim2.new(1, -40, 0, 20),
 		Position = UDim2.fromOffset(6, 6),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
@@ -65,7 +66,8 @@ local function addModifierTags(card: Frame, pet)
 	})
 	for _, modifier in Modifiers.List do
 		if pet.modifiers[modifier.id] then
-			local tag = Components.create("Frame", { Size = UDim2.fromOffset(44, 20), BackgroundColor3 = modifier.color, ZIndex = 3, Parent = row }, { Components.corner(6), Components.stroke(2) })
+			local tagWidth = math.max(44, 8 + #modifier.displayName * 6)
+			local tag = Components.create("Frame", { Size = UDim2.fromOffset(tagWidth, 20), BackgroundColor3 = modifier.color, ZIndex = 3, Parent = row }, { Components.corner(6), Components.stroke(2) })
 			Components.label({ Text = modifier.displayName, Size = UDim2.fromScale(0.9, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 4, Parent = tag })
 		end
 	end
@@ -143,6 +145,8 @@ local function buildPetCard(pet, order: number)
 	local viewportHolder = Components.create("Frame", { Size = UDim2.new(1, -12, 0, 100), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = card })
 	Components.petRecordViewport(viewportHolder, pet)
 	addModifierTags(card, pet)
+	local category = PetInfo.getCategory(pet)
+	Components.label({ Text = category.icon, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -6, 0, 4), AnchorPoint = Vector2.new(1, 0), ZIndex = 3, Parent = card })
 	if rarity.isFusion then
 		Components.label({ Text = `🧬 T{PetInfo.getTier(pet)}`, Size = UDim2.fromOffset(56, 20), Position = UDim2.new(1, -6, 0, 84), AnchorPoint = Vector2.new(1, 0), ZIndex = 3, Parent = card })
 	end
@@ -153,6 +157,15 @@ local function buildPetCard(pet, order: number)
 		Size = UDim2.new(1, -10, 0, 20),
 		Position = UDim2.fromOffset(5, 132),
 		TextColor3 = Theme.MONEY,
+		Parent = card,
+	})
+	-- Abilities of fused pets, or the category of everything else.
+	local traitText = PetInfo.describeTraits(pet)
+	Components.label({
+		Text = if traitText ~= "" then traitText else `{category.icon} {category.displayName}`,
+		Size = UDim2.new(1, -10, 0, 18),
+		Position = UDim2.fromOffset(5, 154),
+		TextColor3 = if traitText ~= "" then TRAIT_COLOR else Theme.lighten(category.color, 0.3),
 		Parent = card,
 	})
 	-- The Trade Plaza has no pen: just show where the pet lives in the zoo.
@@ -290,7 +303,7 @@ function InventoryPanel.start()
 	end)
 
 	summaryLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 50), TextColor3 = Theme.TEXT_DARK, Parent = content })
-	petsGrid = PanelWidgets.scrollGrid(content, { cellSize = Vector2.new(170, 214), topOffset = GRID_TOP })
+	petsGrid = PanelWidgets.scrollGrid(content, { cellSize = Vector2.new(170, 230), topOffset = GRID_TOP })
 	dnaGrid = PanelWidgets.scrollGrid(content, { cellSize = Vector2.new(170, 170), topOffset = GRID_TOP })
 	dnaGrid.Visible = false
 

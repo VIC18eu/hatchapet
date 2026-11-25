@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local Categories = require(Shared.Config.Categories)
 local Modifiers = require(Shared.Config.Modifiers)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local Pets = require(Shared.Config.Pets)
@@ -46,6 +47,9 @@ local function buildCard(species, order: number, found: { [string]: boolean }?)
 
 	local viewportHolder = Components.create("Frame", { Size = UDim2.new(1, -12, 0, 96), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = card })
 	Components.petViewport(viewportHolder, species.id, { isSilhouette = not isDiscovered })
+	-- The category is always shown so players can plan same-category fusions.
+	local category = Categories.get(species.categoryId)
+	Components.label({ Text = category.icon, Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -4, 0, 4), AnchorPoint = Vector2.new(1, 0), ZIndex = 3, Parent = card })
 
 	Components.label({ Text = if isDiscovered then species.displayName else "???", Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 104), Parent = card })
 	local rarityLabel = Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 128), Parent = card })
@@ -92,7 +96,11 @@ local function render(state)
 			discoveredCount += 1
 		end
 	end
-	progressLabel.Text = `Discovered {discoveredCount}/{#Pets.List}   •   Dots = Shiny, Gold, Rainbow, AURA found`
+	local modifierNames = {}
+	for _, modifier in Modifiers.List do
+		table.insert(modifierNames, modifier.displayName)
+	end
+	progressLabel.Text = `Discovered {discoveredCount}/{#Pets.List}   •   Dots = {table.concat(modifierNames, ", ")} found   •   Corner = category`
 
 	Components.clearChildren(grid, { "UICorner", "UIPadding", "UIGridLayout" })
 	for order, species in Pets.List do

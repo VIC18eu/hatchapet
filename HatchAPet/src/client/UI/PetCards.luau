@@ -46,7 +46,7 @@ function PetCards.create(parent: Instance, pet, options: CardOptions?): Frame
 	local holder = Components.create("Frame", { Size = UDim2.new(1, -8, 0, 66), Position = UDim2.fromOffset(4, 4), BackgroundTransparency = 1, Parent = card })
 	Components.petRecordViewport(holder, pet)
 	Components.label({ Text = PetInfo.getDisplayName(pet), Size = UDim2.new(1, -6, 0, 18), Position = UDim2.fromOffset(3, 70), Parent = card })
-	Components.label({ Text = `{rarity.displayName} {modifierText(pet)}`, Size = UDim2.new(1, -6, 0, 14), Position = UDim2.fromOffset(3, 89), Parent = card })
+	Components.label({ Text = `{PetInfo.getCategory(pet).icon} {rarity.displayName} {modifierText(pet)}`, Size = UDim2.new(1, -6, 0, 14), Position = UDim2.fromOffset(3, 89), Parent = card })
 	Components.label({ Text = NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet)), Size = UDim2.new(1, -6, 0, 16), Position = UDim2.fromOffset(3, 105), TextColor3 = Theme.MONEY, Parent = card })
 
 	if options and options.tag then

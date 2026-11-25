@@ -82,7 +82,8 @@ local function addModifierChips(card: Frame, pet, newModifierIds: { string })
 				if modifier.id == "Rainbow" then
 					Components.create("UIGradient", { Color = Theme.RAINBOW_SEQUENCE, Parent = chip })
 				end
-				Components.label({ Text = `{modifier.displayName} x{modifier.incomeMultiplier}`, Size = UDim2.fromScale(0.9, 0.75), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
+				local chipText = if modifier.incomeMultiplier > 1 then `{modifier.displayName} x{modifier.incomeMultiplier}` else modifier.displayName
+				Components.label({ Text = chipText, Size = UDim2.fromScale(0.9, 0.75), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
 				if table.find(newModifierIds, modifier.id) then
 					-- Mutations from a fusion get a "NEW!" sticker.
 					local sticker = Components.create("Frame", { Size = UDim2.fromOffset(46, 20), Position = UDim2.new(1, 6, 0, -10), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Theme.RED, Rotation = 8, Parent = chip }, { Components.corner(6), Components.stroke(2) })
@@ -131,7 +132,10 @@ local function showReveal(request: RevealRequest)
 	local _, model = Components.petRecordViewport(viewportHolder, pet)
 
 	Components.label({ Text = PetInfo.getFullName(pet), Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 264), Parent = card })
-	local rarityLabel = Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -20, 0, 28), Position = UDim2.fromOffset(10, 300), Parent = card })
+	-- Category icon, plus the abilities a fusion came out with.
+	local traitText = PetInfo.describeTraits(pet)
+	local rarityText = if traitText ~= "" then `{rarity.displayName}  •  {traitText}` else `{PetInfo.getCategory(pet).icon} {rarity.displayName}`
+	local rarityLabel = Components.label({ Text = rarityText, Size = UDim2.new(1, -20, 0, 28), Position = UDim2.fromOffset(10, 300), Parent = card })
 	Components.applyRarityColor(rarityLabel, rarity)
 	addModifierChips(card, pet, request.newModifierIds)
 

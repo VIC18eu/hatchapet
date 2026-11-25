@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
+local Categories = require(Shared.Config.Categories)
 local Crystals = require(Shared.Config.Crystals)
 local FusionConfig = require(Shared.Config.Fusion)
 local FusionGenetics = require(Shared.FusionGenetics)
@@ -44,6 +45,7 @@ local MAX_PICK_CARDS = 80
 local CONFIRM_WINDOW_SECONDS = 3
 local TIMER_REFRESH_SECONDS = 0.5
 local MAX_LINEAGE_NAMES = 6
+local TRAIT_COLOR = Color3.fromRGB(255, 226, 122)
 
 local SLOT_BAR_HEIGHT = 50
 local VIEW_TOP = SLOT_BAR_HEIGHT + 10
@@ -143,9 +145,30 @@ local function describeModifiers(modifiers: { [string]: boolean }): string
 	return if #names > 0 then table.concat(names, " ") else "No modifiers"
 end
 
+local function getActiveEventId(): string?
+	local eventId = workspace:GetAttribute("EventId")
+	return if type(eventId) == "string" and eventId ~= "" then eventId else nil
+end
+
+--[[
+	What the result's category means: "🦴 Primordial: Fossil Digger Lv2", a Hybrid that
+	keeps its parents' abilities, or a category whose ability is not in the game yet.
+]]
+local function describeAbility(resultPet): string
+	local category = PetInfo.getCategory(resultPet)
+	local traitText = PetInfo.describeTraits(resultPet)
+	if category == Categories.HYBRID then
+		return if traitText ~= "" then `🧬 Hybrid: {traitText}` else "🧬 Hybrid (mixed categories): no ability"
+	end
+	if traitText ~= "" then
+		return `{category.icon} {category.displayName}: {traitText}`
+	end
+	return `{category.icon} {category.displayName}: ability coming soon!`
+end
+
 local function describeMutations(modifiers: { [string]: boolean }, luckFactor: number): string
 	local parts = {}
-	for _, entry in FusionGenetics.getMutationChances(modifiers, luckFactor) do
+	for _, entry in FusionGenetics.getMutationChances(modifiers, luckFactor, getActiveEventId()) do
 		local modifier = Modifiers.get(entry.modifierId)
 		local percent = entry.chance * 100
 		local percentText = if percent >= 1 then string.format("%.0f%%", percent) else string.format("%.1f%%", percent)
@@ -223,7 +246,7 @@ local function buildSlotCard(parent: GuiObject, x: number, pet, onClick: (() -> 
 		local holder = Components.create("Frame", { Size = UDim2.new(1, -12, 0, 110), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = card })
 		Components.petRecordViewport(holder, pet)
 		Components.label({ Text = PetInfo.getFullName(pet), Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 118), Parent = card })
-		local rarityLabel = Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 140), Parent = card })
+		local rarityLabel = Components.label({ Text = `{PetInfo.getCategory(pet).icon} {rarity.displayName}`, Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 140), Parent = card })
 		Components.applyRarityColor(rarityLabel, rarity)
 		Components.label({ Text = NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet)), Size = UDim2.new(1, -10, 0, 18), Position = UDim2.fromOffset(5, 162), TextColor3 = Theme.MONEY, Parent = card })
 	else
@@ -270,9 +293,10 @@ local function buildResultCard(parent: GuiObject, result, parentPets: { any }?)
 		local parentsIncome = PetMath.getPetIncome(parentPets[1]) + PetMath.getPetIncome(parentPets[2])
 		Components.label({ Text = `(both now: {NumberFormat.moneyPerSecond(parentsIncome)})`, Size = UDim2.fromOffset(columnWidth, 16), Position = UDim2.fromOffset(columnX, 93), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
 	end
-	Components.label({ Text = describeModifiers(result.modifiers), Size = UDim2.fromOffset(columnWidth, 20), Position = UDim2.fromOffset(columnX, 112), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
-	Components.label({ Text = describeMutations(result.modifiers, getMutationLuck()), Size = UDim2.fromOffset(columnWidth, 32), Position = UDim2.fromOffset(columnX, 134), TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Parent = card })
-	Components.label({ Text = describeLineage(result.fusion.lineage), Size = UDim2.fromOffset(columnWidth, 16), Position = UDim2.fromOffset(columnX, 170), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+	Components.label({ Text = describeModifiers(result.modifiers), Size = UDim2.fromOffset(columnWidth, 18), Position = UDim2.fromOffset(columnX, 112), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
+	Components.label({ Text = describeMutations(result.modifiers, getMutationLuck()), Size = UDim2.fromOffset(columnWidth, 22), Position = UDim2.fromOffset(columnX, 131), TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Parent = card })
+	Components.label({ Text = describeAbility(resultPet), Size = UDim2.fromOffset(columnWidth, 18), Position = UDim2.fromOffset(columnX, 154), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = TRAIT_COLOR, Parent = card })
+	Components.label({ Text = describeLineage(result.fusion.lineage), Size = UDim2.fromOffset(columnWidth, 16), Position = UDim2.fromOffset(columnX, 174), TextXAlignment = Enum.TextXAlignment.Left, Parent = card })
 	return card
 end
 
@@ -365,7 +389,7 @@ local function renderPickGrid(state)
 		local holder = Components.create("Frame", { Size = UDim2.new(1, -12, 0, 84), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, Parent = card })
 		Components.petRecordViewport(holder, pet)
 		Components.label({ Text = PetInfo.getDisplayName(pet), Size = UDim2.new(1, -8, 0, 20), Position = UDim2.fromOffset(4, 92), Parent = card })
-		Components.label({ Text = rarity.displayName, Size = UDim2.new(1, -8, 0, 14), Position = UDim2.fromOffset(4, 113), Parent = card })
+		Components.label({ Text = `{PetInfo.getCategory(pet).icon} {rarity.displayName}`, Size = UDim2.new(1, -8, 0, 14), Position = UDim2.fromOffset(4, 113), Parent = card })
 		Components.label({ Text = NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet)), Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 129), TextColor3 = Theme.MONEY, Parent = card })
 		if pet.isInPen then
 			local tag = Components.create("Frame", { Size = UDim2.fromOffset(44, 18), Position = UDim2.fromOffset(6, 6), BackgroundColor3 = Theme.GREEN, ZIndex = 3, Parent = card }, { Components.corner(6), Components.stroke(2) })
@@ -408,7 +432,7 @@ local function refreshFuseButton(state)
 		Components.setButtonText(fuseButton, "PICK 2 PETS")
 		Components.setButtonColor(fuseButton, Theme.GREY)
 		local minimum = Rarities.List[FusionConfig.MIN_RARITY_ORDER]
-		infoLabel.Text = `Fuse two {minimum and minimum.displayName or ""}+ pets (or fusions) into a brand new, stronger pet.\nIt keeps the looks and modifiers of both - and fusions can be fused again, forever!`
+		infoLabel.Text = `Fuse two {minimum and minimum.displayName or ""}+ pets (or fusions) into a brand new, stronger pet.\nSame category (🦴+🦴) = a special ability that levels up! Mixed = Hybrid.`
 		return
 	end
 	local cost = FusionGenetics.getCost(petA, petB)
