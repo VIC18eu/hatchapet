@@ -51,6 +51,17 @@ local TRADE_WORLD_MODULES = {
 
 local START_ORDER = if Worlds.isTradeWorld() then TRADE_WORLD_MODULES else MAIN_WORLD_MODULES
 
+-- The UI is laid out for landscape screens (UI/Layout); phones don't rotate to portrait.
+-- Roblox copies StarterGui's setting into PlayerGui after this runs, so keep enforcing it.
+local playerGui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
+local function lockLandscape()
+	if playerGui.ScreenOrientation ~= Enum.ScreenOrientation.LandscapeSensor then
+		playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
+	end
+end
+playerGui:GetPropertyChangedSignal("ScreenOrientation"):Connect(lockLandscape)
+lockLandscape()
+
 for _, moduleScript in START_ORDER do
 	local module = require(moduleScript)
 	local isOk, failure = pcall(module.start)
