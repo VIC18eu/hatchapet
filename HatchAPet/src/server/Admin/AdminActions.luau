@@ -435,7 +435,7 @@ HANDLERS.triggerTraits = function(context)
 	local target = context.target :: Player
 	local activatedCount = context.services.TraitService.triggerAll(target)
 	if activatedCount == 0 then
-		return false, `{target.Name} has no pen pet with an ability or Electrified`
+		return false, `{target.Name} has no pen pet with an ability or a weather mutation`
 	end
 	return true, `Triggered {activatedCount} pet abilit{if activatedCount == 1 then "y" else "ies"} for {target.Name}`
 end

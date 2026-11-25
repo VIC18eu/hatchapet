@@ -408,7 +408,7 @@ local ACTION_LIST: { Action } = {
 	{
 		id = "triggerTraits",
 		label = "Trigger pet abilities",
-		description = "Every ability (fossil, stork, piñata) and Electrified lightning in the player's pen fires once now.",
+		description = "Every ability and weather mutation power in the player's pen fires once now; Frozen ice blocks fill up.",
 		scope = "player",
 		category = "Progress",
 		minRole = "Admin",

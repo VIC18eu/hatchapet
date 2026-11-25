@@ -21,6 +21,7 @@ local Crystals = require(Shared.Config.Crystals)
 local Products = require(Shared.Config.Products)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
+local Traits = require(Shared.Config.Traits)
 local Worlds = require(Shared.Config.Worlds)
 
 local CrystalService = {
@@ -151,6 +152,30 @@ function CrystalService.grantBoost(player: Player, boostKey: string, seconds: nu
 	services.EconomyService.refresh(player)
 	services.StateService.markDirty(player)
 	return true
+end
+
+--[[
+	Bonus crystals from pet abilities, mutations and world events: gives up to `amount`
+	within today's Traits.DAILY_CRYSTAL_CAP (UTC day, `data.traitRewards`). Returns what
+	was given, so callers can give something else once the cap is reached.
+]]
+function CrystalService.grantCapped(player: Player, amount: number, source: string): number
+	local data = getData(player)
+	if not data then
+		return 0
+	end
+	local today = getToday()
+	local rewards = data.traitRewards
+	if rewards.day ~= today then
+		rewards.day = today
+		rewards.crystals = 0
+	end
+	local granted = math.max(0, math.min(math.floor(amount), Traits.DAILY_CRYSTAL_CAP - rewards.crystals))
+	if granted > 0 then
+		rewards.crystals += granted
+		CrystalService.add(player, granted, source)
+	end
+	return granted
 end
 
 local function getGrantBlockReason(player: Player, data, item: Crystals.ShopItem): string?

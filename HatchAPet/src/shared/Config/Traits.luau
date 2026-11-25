@@ -1,5 +1,6 @@
 --[[
-	Category abilities ("traits") of fused pets, plus the Electrified mutation's lightning.
+	Category abilities ("traits") of fused pets, plus the powers of the weather mutations
+	(Config/Modifiers: Electrified, Astral, Molten, Frozen, Shadow).
 
 	A fused pet stores `fusion.traits = { [traitId] = level }`. Fusing two pets of the same
 	category gives that category's trait at (best parent level + 1), up to MAX_LEVEL.
@@ -24,7 +25,12 @@
 	  Stampede (Wild):     the Wild pets run around the pen and pay seconds of income for
 	    every different kind of pet in the pen, so a varied pen pays more.
 
-	Crystals from abilities (bottles, wishes) stop at DAILY_CRYSTAL_CAP per UTC day.
+	Weather mutations work the same way (MUTATIONS, one roll per second, EVENT_MULTIPLIER
+	times more often while their own event runs), except Frozen, which fills an ice
+	block in the pen over time (FROZEN).
+
+	Bonus crystals (bottles, wishes, stardust, meteors) stop at DAILY_CRYSTAL_CAP per
+	UTC day (CrystalService.grantCapped).
 ]]
 
 export type Trait = {
@@ -166,12 +172,27 @@ local Traits = {
 		RUN_SECONDS = 4,
 	},
 
-	-- Electrified mutation (Config/Modifiers): lightning strikes the pet now and then.
-	LIGHTNING = {
-		INTERVAL_SECONDS = 180,
-		-- Strikes come this many times more often while a Storm event runs.
-		STORM_MULTIPLIER = 5,
-		INCOME_SECONDS = 60,
+	-- Weather mutations that act on a timer, by modifier id. INTERVAL_SECONDS is the
+	-- average time between activations, EVENT_MULTIPLIER speeds it up during the event
+	-- that grants the mutation (Config/Modifiers eventId).
+	MUTATIONS = {
+		-- Lightning strikes the pet: seconds of its income.
+		Electrified = { INTERVAL_SECONDS = 180, EVENT_MULTIPLIER = 5, INCOME_SECONDS = 60 },
+		-- Stardust pickup: crystals, or seconds of income once the daily cap is reached.
+		Astral = { INTERVAL_SECONDS = 300, EVENT_MULTIPLIER = 3, CRYSTALS = 2, FALLBACK_INCOME_SECONDS = 60 },
+		-- A lava puddle that cools into a gold nugget pickup after COOL_SECONDS.
+		Molten = { INTERVAL_SECONDS = 200, EVENT_MULTIPLIER = 3, COOL_SECONDS = 3, INCOME_SECONDS = 90 },
+		-- A shadow copy of another pen pet earns that pet's income for SECONDS.
+		Shadow = { INTERVAL_SECONDS = 300, EVENT_MULTIPLIER = 3, SECONDS = 60 },
+	},
+
+	-- Frozen: an ice block in the pen banks a share of the pet's income per second, up
+	-- to CAP_SECONDS of banking. The owner walks into it to smash it and get the money;
+	-- a new block freezes REFREEZE_SECONDS later. Banks live in memory (lost on leave).
+	FROZEN = {
+		BANK_INCOME_SHARE = 0.25,
+		CAP_SECONDS = 1800,
+		REFREEZE_SECONDS = 20,
 	},
 }
 

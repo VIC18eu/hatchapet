@@ -1,22 +1,28 @@
 --[[
-	Pet abilities in the pen (zoo only): category traits of fused pets and the
-	Electrified mutation's lightning. Tuning and the rules live in Config/Traits.
+	Pet abilities in the pen (zoo only): category traits of fused pets and the powers of
+	weather mutations. Tuning and the rules live in Config/Traits.
 
 	Every second, each pen pet rolls once per trait it has (chance = 1 / interval for its
-	level) and Electrified pets roll for a lightning strike (more often during a Storm):
+	level) and once per timed mutation it carries (Traits.MUTATIONS, more often while the
+	mutation's own event runs):
 	  Digger   - drops a fossil in the pen (money)
 	  Bottle   - washes up a bottle in the pen (money, crystals or a random DNA)
 	  Wish     - a wishing star falls into the pen (a random wish)
 	  Stork    - cuts time off one incubating DNA
 	  Pinata   - hangs a piñata in the pen that anyone can hit (owner + visitors earn)
 	  Stampede - the Wild pets run and pay for every different kind of pet in the pen
-	  Lightning (Electrified) - pays seconds of the pet's income on the spot
+	  Electrified - lightning pays seconds of the pet's income on the spot
+	  Astral      - drops stardust (crystals)
+	  Molten      - drips lava that cools into a gold nugget (money)
+	  Shadow      - a shadow copy of another pen pet earns that pet's income for a while
+	Frozen pets fill an ice block in the pen with money (Traits.FROZEN) until the owner
+	smashes it.
 
-	Fossils, bottles and stars are "pickups": they sit in the pen until the owner walks
-	into them or they expire. Pickups and piñatas live in a "TraitDrops" folder of the
-	owner's plot and are removed when the owner leaves. Visual effects (bolts, stork
-	flights, falling stars, popups) are drawn by every client from the "TraitEffect"
-	event (TraitEffectsController).
+	Fossils, bottles, stars, stardust, nuggets and ice blocks are "pickups": they sit in
+	the pen until the owner walks into them or they expire. Pickups and piñatas live in a
+	"TraitDrops" folder of the owner's plot and are removed when the owner leaves. Visual
+	effects (bolts, stork flights, falling stars, shadows, popups) are drawn by every
+	client from the "TraitEffect" event (TraitEffectsController).
 ]]
 
 local Players = game:GetService("Players")
@@ -35,13 +41,14 @@ local TraitPropBuilder = require(World.TraitPropBuilder)
 local WorldParts = require(World.WorldParts)
 
 local TICK_SECONDS = 1
-local DAY_SECONDS = 86400
 local DROPS_FOLDER_NAME = "TraitDrops"
 local PINATA_PROMPT_NAME = "PinataPrompt"
 local MAX_PINATAS_PER_PLOT = 2
-local ELECTRIFIED_ID = "Electrified"
+local FROZEN_ID = "Frozen"
 local WILD_CATEGORY_ID = "Wild"
+local CRYSTAL_SOURCE = "petAbility"
 local GOLD_TEXT = Color3.fromRGB(255, 215, 70)
+local ICE_TEXT = Color3.fromRGB(190, 235, 255)
 
 local DIGGER = Traits.DIGGER
 local BOTTLE = Traits.BOTTLE
@@ -50,7 +57,8 @@ local STORK = Traits.STORK
 local PINATA = Traits.PINATA
 local STAMPEDE = Traits.STAMPEDE
 local PICKUP = Traits.PICKUP
-local LIGHTNING = Traits.LIGHTNING
+local MUTATIONS = Traits.MUTATIONS
+local FROZEN = Traits.FROZEN
 
 -- What a pickup gave, for the popup on the owner's screen.
 type PickupResult = { text: string, tone: string }
@@ -60,6 +68,8 @@ type Pickup = {
 	position: Vector3,
 	expiresAt: number,
 	isCollected: boolean,
+	-- Ice blocks don't take room from the other pickups.
+	countsTowardCap: boolean,
 	collect: (owner: Player) -> PickupResult,
 }
 
@@ -77,10 +87,21 @@ type Pinata = {
 	isBroken: boolean,
 }
 
+-- One per Frozen pen pet: its current ice block (or the time the next one freezes).
+type FrozenBank = {
+	pickup: Pickup?,
+	label: TextLabel?,
+	startedAt: number,
+	refreezeAt: number,
+}
+
 type PlotDrops = {
 	folder: Folder,
 	pickups: { Pickup },
 	pinatas: { Pinata },
+	frozenBanks: { [string]: FrozenBank },
+	-- Shadow pets whose clone is still out (one clone per pet at a time).
+	activeShadows: { [string]: boolean },
 }
 
 local TraitService = {}
@@ -111,24 +132,8 @@ local function pay(player: Player, amount: number): number
 	return whole
 end
 
--- Gives up to `amount` crystals, within today's DAILY_CRYSTAL_CAP. Returns what was given.
 local function grantCrystals(player: Player, amount: number): number
-	local data = services.DataService.get(player)
-	if not data then
-		return 0
-	end
-	local today = math.floor(os.time() / DAY_SECONDS)
-	local rewards = data.traitRewards
-	if rewards.day ~= today then
-		rewards.day = today
-		rewards.crystals = 0
-	end
-	local granted = math.max(0, math.min(amount, Traits.DAILY_CRYSTAL_CAP - rewards.crystals))
-	if granted > 0 then
-		rewards.crystals += granted
-		services.CrystalService.add(player, granted, "petAbility")
-	end
-	return granted
+	return services.CrystalService.grantCapped(player, amount, CRYSTAL_SOURCE)
 end
 
 local function getDrops(player: Player): PlotDrops?
@@ -146,7 +151,7 @@ local function getDrops(player: Player): PlotDrops?
 	else
 		folder = WorldParts.folder(DROPS_FOLDER_NAME, plot.model)
 	end
-	local drops = { folder = folder :: Folder, pickups = {}, pinatas = {} }
+	local drops: PlotDrops = { folder = folder :: Folder, pickups = {}, pinatas = {}, frozenBanks = {}, activeShadows = {} }
 	dropsByPlayer[player] = drops
 	return drops
 end
@@ -182,7 +187,7 @@ local function pickWeighted(weights: { [string]: number }): string
 	end, random) :: string
 end
 
--- Pickups (fossils, bottles, stars) ---------------------------------------------------------
+-- Pickups (fossils, bottles, stars, stardust, nuggets, ice blocks) -------------------------
 
 local function removePickup(drops: PlotDrops, pickup: Pickup)
 	local index = table.find(drops.pickups, pickup)
@@ -204,25 +209,43 @@ local function collectPickup(owner: Player, pickup: Pickup)
 end
 
 local function canDropPickup(drops: PlotDrops?): boolean
-	return drops ~= nil and #drops.pickups < PICKUP.MAX_PER_PLOT
+	if not drops then
+		return false
+	end
+	local count = 0
+	for _, pickup in drops.pickups do
+		if pickup.countsTowardCap then
+			count += 1
+		end
+	end
+	return count < PICKUP.MAX_PER_PLOT
 end
 
+type PickupOptions = {
+	labelText: string?,
+	labelColor: Color3?,
+	lifetime: number?,
+	countsTowardCap: boolean?,
+}
+
 -- Places a built pickup prop, with an optional billboard, and wires its touch box.
-local function addPickup(owner: Player, drops: PlotDrops, model: Model, touchBox: BasePart, position: Vector3, labelText: string?, labelColor: Color3?, collect: (Player) -> PickupResult)
-	if labelText then
-		WorldParts.billboardLabel(model.PrimaryPart :: BasePart, {
-			text = labelText,
+local function addPickup(owner: Player, drops: PlotDrops, model: Model, touchBox: BasePart, position: Vector3, options: PickupOptions, collect: (Player) -> PickupResult): (Pickup, TextLabel?)
+	local label: TextLabel? = nil
+	if options.labelText then
+		label = WorldParts.billboardLabel(model.PrimaryPart :: BasePart, {
+			text = options.labelText,
 			size = UDim2.fromScale(5, 1.3),
 			offset = Vector3.new(0, 2.2, 0),
-			textColor = labelColor or Color3.new(1, 1, 1),
+			textColor = options.labelColor or Color3.new(1, 1, 1),
 			maxDistance = 70,
 		})
 	end
 	local pickup: Pickup = {
 		model = model,
 		position = position,
-		expiresAt = os.clock() + PICKUP.LIFETIME_SECONDS,
+		expiresAt = os.clock() + (options.lifetime or PICKUP.LIFETIME_SECONDS),
 		isCollected = false,
+		countsTowardCap = options.countsTowardCap ~= false,
 		collect = collect,
 	}
 	table.insert(drops.pickups, pickup)
@@ -232,6 +255,7 @@ local function addPickup(owner: Player, drops: PlotDrops, model: Model, touchBox
 			collectPickup(owner, pickup)
 		end
 	end)
+	return pickup, label
 end
 
 -- Digger --------------------------------------------------------------------------------------
@@ -250,8 +274,11 @@ local function digFossil(player: Player, pet, level: number): boolean
 	end
 	local petName = PetInfo.getDisplayName(pet)
 	local model, touchBox = TraitPropBuilder.buildFossil(position, isGolden, drops.folder)
-	local labelText = `{if isGolden then "🌟" else "🦴"} {NumberFormat.money(amount)}`
-	addPickup(player, drops, model, touchBox, position, labelText, if isGolden then GOLD_TEXT else nil, function(owner)
+	local icon = if isGolden then "🌟" else "🦴"
+	addPickup(player, drops, model, touchBox, position, {
+		labelText = `{icon} {NumberFormat.money(amount)}`,
+		labelColor = if isGolden then GOLD_TEXT else nil,
+	}, function(owner)
 		local paid = pay(owner, amount)
 		if isGolden then
 			Remotes.getEvent("Announcement"):FireAllClients({
@@ -259,7 +286,7 @@ local function digFossil(player: Player, pet, level: number): boolean
 				message = `🌟 {owner.DisplayName}'s {petName} dug up a GOLDEN FOSSIL worth {NumberFormat.money(paid)}!`,
 			})
 		end
-		return { text = `+{NumberFormat.money(paid)} {if isGolden then "🌟" else "🦴"}`, tone = if isGolden then "gold" else "money" }
+		return { text = `+{NumberFormat.money(paid)} {icon}`, tone = if isGolden then "gold" else "money" }
 	end)
 
 	fireEffect({ kind = "Fossil", ownerUserId = player.UserId, uid = pet.uid, position = position, isGolden = isGolden })
@@ -295,7 +322,7 @@ local function washUpBottle(player: Player, pet, level: number): boolean
 	end
 	local moneyAmount = getPetIncome(player, pet) * BOTTLE.MONEY_INCOME_SECONDS
 	local model, touchBox = TraitPropBuilder.buildBottle(position, drops.folder)
-	addPickup(player, drops, model, touchBox, position, "🍾 ?", Color3.fromRGB(150, 220, 255), function(owner)
+	addPickup(player, drops, model, touchBox, position, { labelText = "🍾 ?", labelColor = Color3.fromRGB(150, 220, 255) }, function(owner)
 		return openBottle(owner, level, moneyAmount)
 	end)
 	fireEffect({ kind = "Bottle", ownerUserId = player.UserId, uid = pet.uid, position = position })
@@ -346,7 +373,7 @@ local function dropWishingStar(player: Player, pet, level: number): boolean
 			return
 		end
 		local model, touchBox = TraitPropBuilder.buildStar(position, drops.folder)
-		addPickup(player, drops, model, touchBox, position, "🌠 Wish!", Color3.fromRGB(255, 230, 110), function(owner)
+		addPickup(player, drops, model, touchBox, position, { labelText = "🌠 Wish!", labelColor = Color3.fromRGB(255, 230, 110) }, function(owner)
 			return grantWish(owner, level)
 		end)
 	end)
@@ -525,10 +552,189 @@ end
 
 -- Electrified: lightning ----------------------------------------------------------------------------
 
-local function strikeLightning(player: Player, pet): boolean
-	local amount = pay(player, getPetIncome(player, pet) * LIGHTNING.INCOME_SECONDS)
+local function strikeLightning(player: Player, pet, config): boolean
+	local amount = pay(player, getPetIncome(player, pet) * config.INCOME_SECONDS)
 	fireEffect({ kind = "Lightning", ownerUserId = player.UserId, uid = pet.uid, amount = amount })
 	return true
+end
+
+-- Astral: stardust ---------------------------------------------------------------------------------
+
+local function dropStardust(player: Player, pet, config): boolean
+	local drops = getDrops(player)
+	local position = getRandomPenPosition(player)
+	if not drops or not position or not canDropPickup(drops) then
+		return false
+	end
+	local fallbackAmount = getPetIncome(player, pet) * config.FALLBACK_INCOME_SECONDS
+	local model, touchBox = TraitPropBuilder.buildStardust(position, drops.folder)
+	addPickup(player, drops, model, touchBox, position, { labelText = "✨ Stardust", labelColor = Color3.fromRGB(190, 180, 255) }, function(owner)
+		local granted = grantCrystals(owner, config.CRYSTALS)
+		if granted > 0 then
+			return { text = `+{Crystals.format(granted)} ✨`, tone = "crystal" }
+		end
+		return { text = `+{NumberFormat.money(pay(owner, fallbackAmount))} ✨`, tone = "money" }
+	end)
+	fireEffect({ kind = "Stardust", ownerUserId = player.UserId, uid = pet.uid, position = position })
+	return true
+end
+
+-- Molten: lava that cools into gold ----------------------------------------------------------------
+
+local function dripLava(player: Player, pet, config): boolean
+	local drops = getDrops(player)
+	local position = getRandomPenPosition(player)
+	if not drops or not position or not canDropPickup(drops) then
+		return false
+	end
+	local amount = getPetIncome(player, pet) * config.INCOME_SECONDS
+	local puddle = TraitPropBuilder.buildLavaPuddle(position, drops.folder)
+	fireEffect({ kind = "Lava", ownerUserId = player.UserId, uid = pet.uid, position = position })
+	task.delay(config.COOL_SECONDS, function()
+		puddle:Destroy()
+		if dropsByPlayer[player] ~= drops or not canDropPickup(drops) then
+			return
+		end
+		local model, touchBox = TraitPropBuilder.buildNugget(position, drops.folder)
+		addPickup(player, drops, model, touchBox, position, { labelText = `🌋 {NumberFormat.money(amount)}`, labelColor = GOLD_TEXT }, function(owner)
+			return { text = `+{NumberFormat.money(pay(owner, amount))} 🌋`, tone = "gold" }
+		end)
+		fireEffect({ kind = "LavaCooled", ownerUserId = player.UserId, position = position })
+	end)
+	return true
+end
+
+-- Shadow: a clone of another pen pet ------------------------------------------------------------------
+
+local function summonShadow(player: Player, pet, config): boolean
+	local data = services.DataService.get(player)
+	local drops = getDrops(player)
+	if not data or not drops or drops.activeShadows[pet.uid] then
+		return false
+	end
+	local candidates = {}
+	for uid, other in data.pets do
+		if other.isInPen and uid ~= pet.uid then
+			table.insert(candidates, uid)
+		end
+	end
+	local targetUid = if #candidates > 0 then candidates[random:NextInteger(1, #candidates)] else pet.uid
+	local targetName = PetInfo.getDisplayName(data.pets[targetUid])
+
+	drops.activeShadows[pet.uid] = true
+	fireEffect({ kind = "Shadow", ownerUserId = player.UserId, uid = pet.uid, targetUid = targetUid, seconds = config.SECONDS })
+	notify(player, `🌑 {PetInfo.getDisplayName(pet)} summoned a shadow {targetName}!`, "info")
+	task.delay(config.SECONDS, function()
+		if dropsByPlayer[player] ~= drops then
+			return
+		end
+		drops.activeShadows[pet.uid] = nil
+		-- The copied pet may have been sold or traded meanwhile.
+		local currentData = services.DataService.get(player)
+		local target = currentData and currentData.pets[targetUid]
+		if not target then
+			return
+		end
+		local amount = pay(player, getPetIncome(player, target) * config.SECONDS)
+		fireEffect({ kind = "ShadowPaid", ownerUserId = player.UserId, uid = pet.uid, targetUid = targetUid, amount = amount })
+	end)
+	return true
+end
+
+-- Frozen: ice block piggy banks -------------------------------------------------------------------------
+
+local function getBankedSeconds(bank: FrozenBank): number
+	return math.clamp(os.clock() - bank.startedAt, 0, FROZEN.CAP_SECONDS)
+end
+
+local function getBankValue(player: Player, pet, bank: FrozenBank): number
+	return getPetIncome(player, pet) * FROZEN.BANK_INCOME_SHARE * getBankedSeconds(bank)
+end
+
+local function updateBankLabel(player: Player, pet, bank: FrozenBank)
+	if not bank.label then
+		return
+	end
+	local isFull = getBankedSeconds(bank) >= FROZEN.CAP_SECONDS
+	local fullText = if isFull then "\n<font color=\"#FFD246\">FULL! Smash it!</font>" else ""
+	bank.label.Text = `🧊 {NumberFormat.money(getBankValue(player, pet, bank))}{fullText}`
+end
+
+local function freezeBlock(player: Player, drops: PlotDrops, pet, bank: FrozenBank): boolean
+	local position = getRandomPenPosition(player)
+	if not position then
+		return false
+	end
+	bank.startedAt = os.clock()
+	local model, touchBox = TraitPropBuilder.buildIceBlock(position, drops.folder)
+	local pickup, label = addPickup(player, drops, model, touchBox, position, {
+		labelText = "🧊",
+		labelColor = ICE_TEXT,
+		lifetime = math.huge,
+		countsTowardCap = false,
+	}, function(owner)
+		local currentData = services.DataService.get(owner)
+		local currentPet = currentData and currentData.pets[pet.uid]
+		local amount = if currentPet then getBankValue(owner, currentPet, bank) else 0
+		bank.pickup = nil
+		bank.label = nil
+		bank.refreezeAt = os.clock() + FROZEN.REFREEZE_SECONDS
+		return { text = `+{NumberFormat.money(pay(owner, amount))} 🧊`, tone = "ice" }
+	end)
+	bank.pickup = pickup
+	bank.label = label
+	updateBankLabel(player, pet, bank)
+	fireEffect({ kind = "Freeze", ownerUserId = player.UserId, uid = pet.uid, position = position })
+	return true
+end
+
+-- Keeps one ice block per Frozen pen pet and refreshes their values.
+local function updateFrozenBanks(player: Player, data, drops: PlotDrops)
+	for uid, bank in drops.frozenBanks do
+		local pet = data.pets[uid]
+		if not pet or not pet.isInPen or not pet.modifiers[FROZEN_ID] then
+			if bank.pickup then
+				removePickup(drops, bank.pickup)
+			end
+			drops.frozenBanks[uid] = nil
+		end
+	end
+	local now = os.clock()
+	for uid, pet in data.pets do
+		if not pet.isInPen or not pet.modifiers[FROZEN_ID] then
+			continue
+		end
+		local bank = drops.frozenBanks[uid]
+		if not bank then
+			bank = { pickup = nil, label = nil, startedAt = now, refreezeAt = now }
+			drops.frozenBanks[uid] = bank
+		end
+		if bank.pickup then
+			updateBankLabel(player, pet, bank)
+		elseif now >= bank.refreezeAt then
+			freezeBlock(player, drops, pet, bank)
+		end
+	end
+end
+
+-- Admin: fills every Frozen pet's ice block to the top.
+local function fillFrozenBanks(player: Player, data): number
+	local drops = getDrops(player)
+	if not drops then
+		return 0
+	end
+	updateFrozenBanks(player, data, drops)
+	local count = 0
+	for uid, bank in drops.frozenBanks do
+		bank.refreezeAt = 0
+		if not bank.pickup then
+			freezeBlock(player, drops, data.pets[uid], bank)
+		end
+		bank.startedAt = os.clock() - FROZEN.CAP_SECONDS
+		updateBankLabel(player, data.pets[uid], bank)
+		count += 1
+	end
+	return count
 end
 
 -- Loop -------------------------------------------------------------------------------------------
@@ -542,24 +748,29 @@ local ACTIVATORS: { [string]: (Player, any, number) -> boolean } = {
 	Stampede = runStampede,
 }
 
+-- Timed mutation powers, by modifier id (config = Traits.MUTATIONS[id]).
+local MUTATION_ACTIVATORS: { [string]: (Player, any, any) -> boolean } = {
+	Electrified = strikeLightning,
+	Astral = dropStardust,
+	Molten = dripLava,
+	Shadow = summonShadow,
+}
+
 for _, trait in Traits.List do
 	assert(ACTIVATORS[trait.id], `TraitService has no activator for trait {trait.id}`)
 end
-
-local function isStormRunning(): boolean
-	local electrified = Modifiers.ById[ELECTRIFIED_ID]
-	return electrified ~= nil and services.EventService.getActiveEventId() == electrified.eventId
+for modifierId in MUTATIONS do
+	assert(MUTATION_ACTIVATORS[modifierId] and Modifiers.ById[modifierId], `TraitService has no mutation power for {modifierId}`)
 end
 
-local function getLightningInterval(): number
-	return LIGHTNING.INTERVAL_SECONDS / (if isStormRunning() then LIGHTNING.STORM_MULTIPLIER else 1)
+-- Average seconds between activations of a mutation power right now.
+local function getMutationInterval(modifierId: string): number
+	local config = MUTATIONS[modifierId]
+	local isOwnEvent = services.EventService.getActiveEventId() == Modifiers.ById[modifierId].eventId
+	return config.INTERVAL_SECONDS / (if isOwnEvent then config.EVENT_MULTIPLIER else 1)
 end
 
-local function expireDrops(player: Player)
-	local drops = dropsByPlayer[player]
-	if not drops then
-		return
-	end
+local function expireDrops(drops: PlotDrops)
 	local now = os.clock()
 	for index = #drops.pickups, 1, -1 do
 		local pickup = drops.pickups[index]
@@ -576,7 +787,10 @@ local function expireDrops(player: Player)
 end
 
 local function tickPlayer(player: Player, data)
-	local lightningChance = TICK_SECONDS / getLightningInterval()
+	local mutationChances = {}
+	for modifierId in MUTATIONS do
+		mutationChances[modifierId] = TICK_SECONDS / getMutationInterval(modifierId)
+	end
 	for _, pet in data.pets do
 		if not pet.isInPen then
 			continue
@@ -586,11 +800,28 @@ local function tickPlayer(player: Player, data)
 				ACTIVATORS[entry.trait.id](player, pet, entry.level)
 			end
 		end
-		if pet.modifiers[ELECTRIFIED_ID] and random:NextNumber() < lightningChance then
-			strikeLightning(player, pet)
+		for modifierId, chance in mutationChances do
+			if pet.modifiers[modifierId] and random:NextNumber() < chance then
+				MUTATION_ACTIVATORS[modifierId](player, pet, MUTATIONS[modifierId])
+			end
 		end
 	end
-	expireDrops(player)
+	local drops = dropsByPlayer[player]
+	if drops then
+		updateFrozenBanks(player, data, drops)
+		expireDrops(drops)
+	else
+		-- Creates the drops folder once a Frozen pet needs an ice block.
+		for _, pet in data.pets do
+			if pet.isInPen and pet.modifiers[FROZEN_ID] then
+				local newDrops = getDrops(player)
+				if newDrops then
+					updateFrozenBanks(player, data, newDrops)
+				end
+				break
+			end
+		end
+	end
 end
 
 -- Lifecycle -----------------------------------------------------------------------------------------
@@ -623,7 +854,8 @@ function TraitService.unloadPlayer(player: Player)
 	end
 end
 
--- Admin tool: every ability and lightning of the player's pen pets fires once now.
+-- Admin tool: every ability and mutation power of the player's pen pets fires once now,
+-- and Frozen ice blocks are filled to the top.
 function TraitService.triggerAll(player: Player): number
 	local data = services.DataService.get(player)
 	if not data then
@@ -639,11 +871,13 @@ function TraitService.triggerAll(player: Player): number
 				activatedCount += 1
 			end
 		end
-		if pet.modifiers[ELECTRIFIED_ID] and strikeLightning(player, pet) then
-			activatedCount += 1
+		for modifierId, activate in MUTATION_ACTIVATORS do
+			if pet.modifiers[modifierId] and activate(player, pet, MUTATIONS[modifierId]) then
+				activatedCount += 1
+			end
 		end
 	end
-	return activatedCount
+	return activatedCount + fillFrozenBanks(player, data)
 end
 
 return TraitService
