@@ -1,7 +1,8 @@
 --[[
 	Always-visible HUD: menu buttons, money + income, the crystal balance (tap it to buy
 	more), held-DNA hint, and a right-hand column with the server event timer, playtime
-	gift, music toggle and fusion timer. The income line shows the friend bonus.
+	gift, music toggle and fusion timer. Hovering the event timer (or tapping it on touch
+	screens) shows what the event does. The income line shows the friend bonus.
 	Where they go depends on the screen (wide PC vs compact touch layout, see below).
 
 	The menu depends on the world: the zoo has the full menu plus a Trade button (trade
@@ -109,6 +110,9 @@ local JUMP_BUTTON_RESERVE = 180
 local SIDE_COLUMN_WIDTH = 380
 local SIDE_GAP = 8
 local EVENT_LABEL_HEIGHT = 44
+local EVENT_TOOLTIP_WIDTH = 320
+local EVENT_TOOLTIP_TOUCH_SECONDS = 4
+local NEXT_EVENT_DESCRIPTION = "A random server event starts soon: more luck, more money, faster hatching or wild weather with new mutations!"
 local GIFT_SIZE = Vector2.new(150, 60)
 local MUSIC_SIZE = Vector2.new(150, 52)
 local FUSION_LABEL_SIZE = Vector2.new(240, 34)
@@ -125,6 +129,9 @@ local crystalContainer: Frame
 local crystalButton: TextButton
 local sideColumn: Frame
 local eventLabel: TextLabel
+local eventTooltip: Frame
+local eventTooltipTitle: TextLabel
+local eventTooltipText: TextLabel
 local giftButton: TextButton
 local heldHint: TextLabel
 local fusionLabel: TextLabel
@@ -237,6 +244,64 @@ local function buildCrystals()
 	})
 end
 
+local function wrappedText(properties: { [string]: any }): TextLabel
+	local label = Components.label(properties)
+	label.TextScaled = false
+	label.TextWrapped = true
+	label.AutomaticSize = Enum.AutomaticSize.Y
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	return label
+end
+
+-- Card under the event timer describing the running (or next) event.
+-- Mouse: shown while hovering the timer. Touch: a tap shows it for a few seconds.
+local function buildEventTooltip()
+	eventTooltip = Components.create("Frame", {
+		Name = "EventTooltip",
+		Size = UDim2.fromOffset(EVENT_TOOLTIP_WIDTH, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(1, 0, 1, 4),
+		AnchorPoint = Vector2.new(1, 0),
+		BackgroundColor3 = Theme.PANEL,
+		Visible = false,
+		Parent = eventLabel,
+	}, {
+		Components.corner(10),
+		Components.stroke(3),
+		Components.padding(10),
+		Components.create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
+	eventTooltipTitle = wrappedText({ Size = UDim2.fromScale(1, 0), TextSize = 24, LayoutOrder = 1, Parent = eventTooltip })
+	eventTooltipText = wrappedText({
+		Size = UDim2.fromScale(1, 0),
+		TextSize = 20,
+		TextColor3 = Theme.TEXT_DARK,
+		LayoutOrder = 2,
+		Parent = eventTooltip,
+	})
+
+	local touchToken = 0
+	eventLabel.MouseEnter:Connect(function()
+		eventTooltip.Visible = true
+	end)
+	eventLabel.MouseLeave:Connect(function()
+		eventTooltip.Visible = false
+	end)
+	eventLabel.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		touchToken += 1
+		local token = touchToken
+		eventTooltip.Visible = not eventTooltip.Visible
+		task.delay(EVENT_TOOLTIP_TOUCH_SECONDS, function()
+			if touchToken == token then
+				eventTooltip.Visible = false
+			end
+		end)
+	end)
+end
+
 -- Event timer, gift, music and fusion timer stacked on the right, right-aligned.
 local function buildSideColumn()
 	local height = EVENT_LABEL_HEIGHT + GIFT_SIZE.Y + MUSIC_SIZE.Y + FUSION_LABEL_SIZE.Y + 3 * SIDE_GAP
@@ -263,8 +328,11 @@ local function buildSideColumn()
 		Size = UDim2.fromOffset(SIDE_COLUMN_WIDTH, EVENT_LABEL_HEIGHT),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		LayoutOrder = 1,
+		-- Above the gift button, so the tooltip hanging below the label covers it.
+		ZIndex = 2,
 		Parent = sideColumn,
 	})
+	buildEventTooltip()
 
 	giftButton = Components.button({
 		text = "",
@@ -387,10 +455,16 @@ local function updateTimers()
 		local remaining = (workspace:GetAttribute("EventEndsAt") or now) - now
 		eventLabel.Text = `🔥 {serverEvent.displayName} {NumberFormat.duration(remaining)}`
 		eventLabel.TextColor3 = serverEvent.color
+		eventTooltipTitle.Text = serverEvent.displayName
+		eventTooltipTitle.TextColor3 = serverEvent.color
+		eventTooltipText.Text = serverEvent.description
 	else
 		local remaining = (workspace:GetAttribute("NextEventAt") or now) - now
 		eventLabel.Text = `🌙 Event in {NumberFormat.duration(remaining)}`
 		eventLabel.TextColor3 = Theme.WHITE
+		eventTooltipTitle.Text = "NEXT EVENT"
+		eventTooltipTitle.TextColor3 = Theme.CYAN
+		eventTooltipText.Text = NEXT_EVENT_DESCRIPTION
 	end
 
 	updateFusionTimer()
