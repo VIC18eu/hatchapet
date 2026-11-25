@@ -155,12 +155,19 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Fused pets store `fusion.category` and `fusion.traits = { [traitId] = level }`. Show them
   with `PetInfo.getCategory` / `getTraits` / `describeTraits`.
 - `TraitService` (zoo only) rolls each pen pet every second (1 / interval per level):
-  Digger drops fossils (owner walks over them), Stork cuts incubator time
-  (`IncubatorService.cutRandomIncubator`), Pinata hangs a piñata anyone can hit
-  (prompt `PinataPrompt`, public in `WorldController`). Electrified pets get lightning
-  (5x during Storm). Props live in the plot's `TraitDrops` folder; visuals come from the
-  `TraitEffect` event (`TraitEffectsController`). Ocean/Mystic/Wild have no trait yet.
-  Admin action `triggerTraits` fires every ability once.
+  - Pickups sit in the pen until the owner walks into them (`Traits.PICKUP` lifetime/cap):
+    Digger fossils (money), Ocean Bottle (money, crystals or a random DNA), Mystic
+    Wishing Star (random wish: Lucky/Rich = `CrystalService.grantBoost`, Time =
+    `IncubatorService.advanceAll`, or crystals). Crystals from abilities stop at
+    `Traits.DAILY_CRYSTAL_CAP` per UTC day (`data.traitRewards`).
+  - Stork cuts incubator time (`IncubatorService.cutRandomIncubator`).
+  - Pinata hangs a piñata anyone can hit (prompt `PinataPrompt`, public in `WorldController`).
+  - Wild Stampede pays income seconds per different kind of pet in the pen; the Wild pets
+    run on clients (model attribute `RushUntil`, honoured by `WorldController`).
+  - Electrified pets get lightning (5x during Storm).
+  Props live in the plot's `TraitDrops` folder (`TraitPropBuilder`); visuals come from the
+  `TraitEffect` event (`TraitEffectsController`). Admin action `triggerTraits` fires every
+  ability once. A new trait needs an activator in `TraitService.ACTIVATORS` (asserted).
 
 ## Crystals 💎 (premium currency)
 - `data.crystals`, mirrored to the `Crystals` player attribute
