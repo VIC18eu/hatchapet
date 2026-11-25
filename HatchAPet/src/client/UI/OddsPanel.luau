@@ -3,8 +3,9 @@
 	random items policy). It opens on top of the shop and shows the player's real,
 	current odds, computed with Shared.Odds (the same module the server rolls with):
 
-	  showDnaOdds     - every rarity and every pet a crate can give, plus the
-	                    modifier and size odds rolled when it hatches
+	  showDnaOdds     - every rarity and every pet a crate can give (pets from the
+	                    lowest to the highest income), plus the modifier and size
+	                    odds rolled when it hatches
 	  showLuckBoost   - odds now vs. with a luck game pass
 ]]
 
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Events = require(Shared.Config.Events)
+local NumberFormat = require(Shared.Util.NumberFormat)
 local Odds = require(Shared.Odds)
 local PetMath = require(Shared.PetMath)
 
@@ -20,6 +22,7 @@ local StateController = require(script.Parent.Parent.Controllers.StateController
 local Theme = require(script.Parent.Theme)
 
 local ROW_HEIGHT = 30
+local INCOME_COLOR = Theme.darken(Theme.MONEY, 0.35):ToHex()
 local ROUNDING_NOTE = "Probabilities are rounded; the total of displayed probabilities may not equal 100%."
 
 local OddsPanel = {}
@@ -166,7 +169,7 @@ function OddsPanel.showDnaOdds(title: string, minimumRarityOrder: number)
 		addRow(rarity.displayName, Odds.formatPercent(entry.chance), { isHeader = true, color = if rarity.isRainbow then Theme.PURPLE else rarity.color })
 		addNote(`Odds for each pet below: {Odds.formatPercent(entry.speciesChance)}`)
 		for _, species in entry.species do
-			addRow(species.displayName, Odds.formatPercent(entry.speciesChance), { indent = 10 })
+			addRow(`{species.displayName}  <font color="#{INCOME_COLOR}">{NumberFormat.moneyPerSecond(species.baseIncome)}</font>`, Odds.formatPercent(entry.speciesChance), { indent = 10 })
 		end
 	end
 	addHatchRolls(luckFactor * getEventModifierMultiplier())
