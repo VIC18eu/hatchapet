@@ -105,7 +105,7 @@ local GAME_PASSES: { GamePass } = {
 	},
 	{
 		key = "SpinX2",
-		id = 0,
+		id = 2098721700,
 		displayName = "2x Spin",
 		description = "Every spin shows 2 DNA at once. Buy the one you like!",
 		robuxPrice = 299,
@@ -115,7 +115,7 @@ local GAME_PASSES: { GamePass } = {
 	},
 	{
 		key = "SpinX3",
-		id = 0,
+		id = 2101990854,
 		displayName = "3x Spin",
 		description = "Every spin shows 3 DNA at once. Buy the ones you like!",
 		robuxPrice = 499,
@@ -125,7 +125,7 @@ local GAME_PASSES: { GamePass } = {
 	},
 	{
 		key = "AutoCollect",
-		id = 0,
+		id = 2099297654,
 		displayName = "Auto Collect",
 		description = "Your pets' money goes straight into your wallet. No more collecting!",
 		robuxPrice = 79,
@@ -135,7 +135,7 @@ local GAME_PASSES: { GamePass } = {
 	},
 	{
 		key = "Speed",
-		id = 0,
+		id = 2102146849,
 		displayName = "Fast Feet",
 		description = "Walk 50% faster, forever!",
 		robuxPrice = 49,
