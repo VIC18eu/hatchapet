@@ -66,7 +66,8 @@ other through the `services` registry passed to `init`.
 - `EconomyService` (money, collect pad, offline, `trySpend`), `PenService` (pen pets and
   their models), `IncubatorService`, `DnaService`, `RewardService`, `QuestService`,
   `EventService`, `LeaderboardService` (stores log10-encoded values), `MonetizationService`,
-  `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `SellService`
+  `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `TraitService`,
+  `MeteorService`, `SellService`
   (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price),
   `CrystalService` (see Crystals below).
 - Incubator help: visitors use `HelpPrompt` on another plot's incubating DNA to cut
@@ -85,10 +86,16 @@ other through the `services` registry passed to `init`.
   skipping Legendary+) and the rarities that stop auto spin. Auto spin is client-side
   (`SpinPanel`) and unlocked by joining the group `Spin.GROUP_ID` (0 = locked).
 - Events: `hatchSpeedMultiplier` (Hatch Rush) pulls every incubating `readyAt` in each
-  second in `IncubatorService`, so incubators run that many times faster. Events with a
-  `weather` (Storm) change the sky on clients (`WeatherController`) and unlock their
-  weather mutation (`Modifiers` entry with `eventId`, e.g. Electrified) on hatches and
-  fusion collects (`Modifiers.isAvailable`, `EventService.getActiveEventId`).
+  second in `IncubatorService`, so incubators run that many times faster. The scheduler
+  picks events by `weight` (Eclipse is rare). Events with a `weather` change the sky on
+  clients (`WeatherController` profiles: tint, `Atmosphere` haze - Fog properties do
+  nothing in this place -, ClockTime, camera particles, extras) and unlock their weather
+  mutation (`Modifiers` entry with `eventId`) on hatches and fusion collects
+  (`Modifiers.isAvailable`, `EventService.getActiveEventId`): Storm → Electrified,
+  StarryNight → Astral, Heatwave → Molten, Blizzard → Frozen, Eclipse → Shadow.
+  `modifierBoosts` multiply single modifiers (StarryNight Shiny x3, `Modifiers.getChance`).
+  MeteorShower: `MeteorService` drops meteors on the hub floor that anyone mines
+  (prompt `MeteorPrompt`, tuning `Events.METEORS`).
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
@@ -158,16 +165,23 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   - Pickups sit in the pen until the owner walks into them (`Traits.PICKUP` lifetime/cap):
     Digger fossils (money), Ocean Bottle (money, crystals or a random DNA), Mystic
     Wishing Star (random wish: Lucky/Rich = `CrystalService.grantBoost`, Time =
-    `IncubatorService.advanceAll`, or crystals). Crystals from abilities stop at
-    `Traits.DAILY_CRYSTAL_CAP` per UTC day (`data.traitRewards`).
+    `IncubatorService.advanceAll`, or crystals).
   - Stork cuts incubator time (`IncubatorService.cutRandomIncubator`).
   - Pinata hangs a piñata anyone can hit (prompt `PinataPrompt`, public in `WorldController`).
   - Wild Stampede pays income seconds per different kind of pet in the pen; the Wild pets
     run on clients (model attribute `RushUntil`, honoured by `WorldController`).
-  - Electrified pets get lightning (5x during Storm).
+  - Weather mutation powers (`Traits.MUTATIONS`, `EVENT_MULTIPLIER` x more often during
+    their event): Electrified lightning, Astral stardust (capped crystals), Molten lava
+    that cools into a gold nugget, Shadow clone of another pen pet that pays its income
+    after `SECONDS`. Frozen keeps one ice block per pet in the pen that banks a share of
+    its income (`Traits.FROZEN`, in memory) until the owner walks into it.
+  Bonus crystals (abilities, mutations, meteors) go through `CrystalService.grantCapped`
+  (`Traits.DAILY_CRYSTAL_CAP` per UTC day, `data.traitRewards`).
   Props live in the plot's `TraitDrops` folder (`TraitPropBuilder`); visuals come from the
-  `TraitEffect` event (`TraitEffectsController`). Admin action `triggerTraits` fires every
-  ability once. A new trait needs an activator in `TraitService.ACTIVATORS` (asserted).
+  `TraitEffect` event (`TraitEffectsController`; pet looks in `ModifierEffects`). Admin
+  action `triggerTraits` fires every ability and mutation power once and fills ice
+  blocks. New traits/mutations need an activator in `TraitService.ACTIVATORS` /
+  `MUTATION_ACTIVATORS` (asserted), and a new weather a `WeatherController` profile.
 
 ## Crystals 💎 (premium currency)
 - `data.crystals`, mirrored to the `Crystals` player attribute
