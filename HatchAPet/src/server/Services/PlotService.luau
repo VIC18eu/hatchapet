@@ -12,8 +12,6 @@ local WorldBuilder = require(World.WorldBuilder)
 
 local PLOTS_FOLDER_NAME = "Plots"
 local CHARACTER_SPAWN_DELAY = 0.1
--- Twice Roblox's default (16): plots are big, so walking at normal speed feels slow.
-local CHARACTER_WALK_SPEED = 32
 
 local PlotService = {}
 
@@ -30,7 +28,7 @@ local function teleportToPlot(player: Player, character: Model)
 	end
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	if humanoid then
-		humanoid.WalkSpeed = CHARACTER_WALK_SPEED
+		humanoid.WalkSpeed = services.MonetizationService.getWalkSpeed(player)
 	end
 	local rootPart = character:WaitForChild("HumanoidRootPart", 10)
 	if rootPart and player.Parent then

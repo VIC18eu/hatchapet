@@ -10,12 +10,11 @@ local World = script.Parent.Parent.World
 local TradeWorldBuilder = require(World.TradeWorldBuilder)
 local WorldBuilder = require(World.WorldBuilder)
 
--- Same as the zoo: the plaza is big, so normal walking speed feels slow.
-local CHARACTER_WALK_SPEED = 32
 local ZOO_MAP_NAMES = { "World", "Plots" }
 
 local TradeWorldService = {}
 
+local services
 local world: Folder
 local characterConnections: { [Player]: RBXScriptConnection } = {}
 
@@ -28,14 +27,16 @@ local function removeZooMap()
 	end
 end
 
-local function onCharacterAdded(character: Model)
+-- Same speed as the zoo (Economy.CHARACTER_WALK_SPEED, faster with Fast Feet).
+local function onCharacterAdded(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	if humanoid then
-		humanoid.WalkSpeed = CHARACTER_WALK_SPEED
+		humanoid.WalkSpeed = services.MonetizationService.getWalkSpeed(player)
 	end
 end
 
-function TradeWorldService.init()
+function TradeWorldService.init(registry)
+	services = registry
 	removeZooMap()
 	WorldBuilder.applyLighting()
 	local saved = workspace:FindFirstChild(TradeWorldBuilder.FOLDER_NAME)
@@ -43,9 +44,11 @@ function TradeWorldService.init()
 end
 
 function TradeWorldService.loadPlayer(player: Player)
-	characterConnections[player] = player.CharacterAdded:Connect(onCharacterAdded)
+	characterConnections[player] = player.CharacterAdded:Connect(function(character)
+		onCharacterAdded(player, character)
+	end)
 	if player.Character then
-		task.spawn(onCharacterAdded, player.Character)
+		task.spawn(onCharacterAdded, player, player.Character)
 	end
 end
 

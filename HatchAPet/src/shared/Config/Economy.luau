@@ -8,6 +8,10 @@ local HOUR = 3600
 local Economy = {
 	STARTING_MONEY = 100,
 
+	-- Twice Roblox's default (16): plots and the plaza are big, so normal walking feels
+	-- slow. The Fast Feet pass multiplies it (see Products).
+	CHARACTER_WALK_SPEED = 32,
+
 	OFFLINE_INCOME_RATE = 0.25,
 	OFFLINE_CAP_SECONDS = 8 * HOUR,
 

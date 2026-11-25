@@ -10,6 +10,9 @@
 	  to players where PolicyService reports ArePaidRandomItemsRestricted.
 	- Pass and bundle purchases are announced to the server (social proof; real
 	  purchases only).
+	- Pass perks: income / luck multipliers, auto collect (VIP, Auto Collect), DNA
+	  offers per spin (2x / 3x Spin) and walking speed (Fast Feet, applied here to
+	  the character whenever it spawns or the pass changes).
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -17,6 +20,7 @@ local Players = game:GetService("Players")
 local PolicyService = game:GetService("PolicyService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Economy = require(Shared.Config.Economy)
 local Products = require(Shared.Config.Products)
 local Remotes = require(Shared.Remotes)
 
@@ -205,6 +209,7 @@ local function onGamePassPurchased(player: Player, gamePassId: number, wasPurcha
 			ownedPasses[player] = ownedPasses[player] or {}
 			ownedPasses[player][gamePass.key] = true
 			player:SetAttribute("IsVIP", MonetizationService.hasPass(player, "VIP"))
+			MonetizationService.applyWalkSpeed(player)
 			services.StateService.markDirty(player)
 			services.StateService.notify(player, `{gamePass.displayName} unlocked!`, "success")
 			announcePurchase(player, gamePass.displayName, gamePass.icon)
@@ -291,6 +296,45 @@ function MonetizationService.getLuckBonus(player: Player): number
 	return bonus
 end
 
+-- True if any owned pass sends pen money straight into the wallet.
+function MonetizationService.hasAutoCollect(player: Player): boolean
+	for _, gamePass in Products.GamePasses do
+		if gamePass.autoCollect and MonetizationService.hasPass(player, gamePass.key) then
+			return true
+		end
+	end
+	return false
+end
+
+-- DNA offers per spin: the best owned spin pass (passes don't stack).
+function MonetizationService.getSpinOfferCount(player: Player): number
+	local count = 1
+	for _, gamePass in Products.GamePasses do
+		if gamePass.spinOffers and MonetizationService.hasPass(player, gamePass.key) then
+			count = math.max(count, gamePass.spinOffers)
+		end
+	end
+	return count
+end
+
+function MonetizationService.getWalkSpeed(player: Player): number
+	local multiplier = 1
+	for _, gamePass in Products.GamePasses do
+		if gamePass.walkSpeedMultiplier and MonetizationService.hasPass(player, gamePass.key) then
+			multiplier *= gamePass.walkSpeedMultiplier
+		end
+	end
+	return Economy.CHARACTER_WALK_SPEED * multiplier
+end
+
+-- Sets the walking speed of the player's current character (call on spawn too).
+function MonetizationService.applyWalkSpeed(player: Player)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = MonetizationService.getWalkSpeed(player)
+	end
+end
+
 -- Admin tool: turns a pass's perks on or off for this session only (nothing is bought).
 function MonetizationService.setSessionPass(player: Player, passKey: string, isOwned: boolean): boolean
 	if not Products.GamePassesByKey[passKey] then
@@ -299,6 +343,7 @@ function MonetizationService.setSessionPass(player: Player, passKey: string, isO
 	ownedPasses[player] = ownedPasses[player] or {}
 	ownedPasses[player][passKey] = isOwned
 	player:SetAttribute("IsVIP", MonetizationService.hasPass(player, "VIP"))
+	MonetizationService.applyWalkSpeed(player)
 	services.StateService.markDirty(player)
 	return true
 end

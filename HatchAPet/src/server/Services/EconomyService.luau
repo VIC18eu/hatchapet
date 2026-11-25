@@ -89,7 +89,7 @@ local function tickPlayer(player: Player, data)
 	local income = EconomyService.getIncomePerSecond(player)
 	local earned = income * TICK_SECONDS
 	if earned > 0 then
-		if services.MonetizationService.hasPass(player, "VIP") then
+		if services.MonetizationService.hasAutoCollect(player) then
 			creditCollected(player, data, earned)
 		else
 			data.penPending += earned

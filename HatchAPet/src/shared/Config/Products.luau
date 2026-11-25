@@ -27,6 +27,12 @@ export type GamePass = {
 	incomeMultiplier: number?,
 	-- Added to the luck factor; makes this a probability modifier (odds disclosed).
 	luckBonus: number?,
+	-- DNA offers shown per spin (the best owned pass wins; 1 without any).
+	spinOffers: number?,
+	-- Pen money goes straight into the wallet (no collect pad).
+	autoCollect: boolean?,
+	-- Multiplies the character's walking speed (Economy.CHARACTER_WALK_SPEED).
+	walkSpeedMultiplier: number?,
 }
 
 export type DeveloperProduct = {
@@ -75,6 +81,7 @@ local GAME_PASSES: { GamePass } = {
 		icon = "👑",
 		color = Color3.fromRGB(255, 190, 30),
 		incomeMultiplier = 1.1,
+		autoCollect = true,
 	},
 	{
 		key = "Lucky",
@@ -95,6 +102,46 @@ local GAME_PASSES: { GamePass } = {
 		icon = "🌟",
 		color = Color3.fromRGB(150, 90, 255),
 		luckBonus = 0.6,
+	},
+	{
+		key = "SpinX2",
+		id = 0,
+		displayName = "2x Spin",
+		description = "Every spin shows 2 DNA at once. Buy the one you like!",
+		robuxPrice = 299,
+		icon = "🧬",
+		color = Color3.fromRGB(255, 90, 200),
+		spinOffers = 2,
+	},
+	{
+		key = "SpinX3",
+		id = 0,
+		displayName = "3x Spin",
+		description = "Every spin shows 3 DNA at once. Buy the ones you like!",
+		robuxPrice = 499,
+		icon = "🎰",
+		color = Color3.fromRGB(255, 60, 120),
+		spinOffers = 3,
+	},
+	{
+		key = "AutoCollect",
+		id = 0,
+		displayName = "Auto Collect",
+		description = "Your pets' money goes straight into your wallet. No more collecting!",
+		robuxPrice = 79,
+		icon = "🧲",
+		color = Color3.fromRGB(40, 200, 160),
+		autoCollect = true,
+	},
+	{
+		key = "Speed",
+		id = 0,
+		displayName = "Fast Feet",
+		description = "Walk 50% faster, forever!",
+		robuxPrice = 49,
+		icon = "👟",
+		color = Color3.fromRGB(70, 170, 255),
+		walkSpeedMultiplier = 1.5,
 	},
 }
 
