@@ -77,7 +77,14 @@ other through the `services` registry passed to `init`.
 - `Controllers/WorldController` — cosmetic world animation (pets wander/animate, helixes,
   capsules), hides prompts on other plots.
 - `Controllers/FusionController` — per-player visuals on the shared fusion machine.
-- `UI/UIManager` — one panel open at a time (`createWindow`, `open`, `close`).
+- `UI/Layout` — responsive layout: safe-area size, reference scale (1280x720 design),
+  `isCompact` (touch / small screens), `fitScale`, and Top/Left reserves windows avoid.
+  `Components.adaptiveScale` uses it, so every scaled element always fits the screen.
+  The HUD has a wide (PC) and a compact (phone/tablet) arrangement that keeps the touch
+  thumbstick and jump button free; landscape is enforced in `Main.client`.
+- `UI/UIManager` — one panel open at a time (`createWindow`, `open`, `close`, `changed`).
+  Windows fit the screen, centre beside the compact menu / below the tutorial card, and
+  hide touch controls while open.
 - `UI/Components`, `UI/PanelWidgets`, `UI/Theme` — UI building blocks (chunky style, navy
   outlines, `adaptiveScale` for mobile). Panels: Hud, SpinPanel, InventoryPanel, IndexPanel,
   ShopPanel, RewardsPanels, FusionPanel, HatchReveal, Notifications, Tutorial, AdminPanel.
