@@ -36,7 +36,8 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 ### Shared
 - `Config/` — **all tuning**: `Pets` (species), `Rarities`, `Modifiers`, `Economy`
   (prices/curves/caps), `Products` (Robux), `Rewards` (quests, achievements, codes),
-  `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`.
+  `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`, `Spin` (DNA
+  machine: skip protection, auto spin group id, default spin settings).
 - `PetMath` — income, weight/modifier rolls, DNA price. Pure, used by server and UI.
 - `PetInfo` — display helpers that work for **any pet record** (species or fusion):
   name, rarity-like object, tier. Use it instead of `Pets.get(pet.petId)` for owned pets.
@@ -72,6 +73,18 @@ other through the `services` registry passed to `init`.
   The incubator model's `State`/`Helped` attributes drive the prompt (`WorldController`).
   The owner's prompt on an incubating DNA fires `OpenSpeedUp` (client `SpeedUpDialog`:
   crystals via `SpeedUpIncubator`, or the Robux `SkipIncubator` product).
+- Game pass perks live as fields on `Products.GamePasses` (`incomeMultiplier`,
+  `luckBonus`, `spinOffers`, `autoCollect`, `walkSpeedMultiplier`) and are read through
+  `MonetizationService` (`getSpinOfferCount`, `hasAutoCollect`, `getWalkSpeed`).
+  Walking speed = `Economy.CHARACTER_WALK_SPEED` x pass multiplier, set on spawn by
+  `PlotService` / `TradeWorldService`.
+- DNA machine: `RequestSpin` returns a list of offers (1, or 2/3 with the 2x/3x Spin
+  passes); `RespondToOffer(index | false)` buys one or skips all. `data.spinSettings`
+  (`UpdateSpinSettings`, state `spin`) holds the skip protection (confirm before
+  skipping Legendary+) and the rarities that stop auto spin. Auto spin is client-side
+  (`SpinPanel`) and unlocked by joining the group `Spin.GROUP_ID` (0 = locked).
+- Events: `hatchSpeedMultiplier` (Hatch Rush) pulls every incubating `readyAt` in each
+  second in `IncubatorService`, so incubators run that many times faster.
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
