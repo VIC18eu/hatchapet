@@ -11,6 +11,7 @@
 			result = FusionResult,             -- the promised pet (see FusionGenetics)
 			cost = number,
 			startedAt = number, readyAt = number, -- unix seconds, keeps counting offline
+			eventId = string?, -- last weather event that ran while fusing (its mutation can still roll)
 		} },
 		unlockedSlots = number,
 		bestTier = number,
@@ -281,10 +282,24 @@ function FusionService.startFusion(player: Player, uidA: string, uidB: string, r
 		cost = cost,
 		startedAt = now,
 		readyAt = now + duration,
+		eventId = services.EventService.getActiveWeatherEventId(),
 	}
 	services.StateService.markDirty(player)
 	services.StateService.notify(player, `Fusion started! {result.fusion.name} will be ready in {NumberFormat.duration(duration)}`, "success")
 	return true
+end
+
+-- A weather event started: every fusion still running in this server remembers it.
+function FusionService.noteWeatherEvent(eventId: string)
+	for player in services.DataService.getAllLoaded() do
+		local data = services.DataService.get(player)
+		for index = 1, getSlotCount() do
+			local active = data and getSlot(data, index)
+			if active and os.time() < active.readyAt then
+				active.eventId = eventId
+			end
+		end
+	end
 end
 
 function FusionService.cancelFusion(player: Player, slotIndex: number): (boolean, string?)
@@ -323,7 +338,7 @@ function FusionService.claimFusion(player: Player, slotIndex: number): (boolean,
 	end
 
 	local result = active.result
-	local mutations = FusionGenetics.rollMutations(result.modifiers, getMutationLuck(player), random, services.EventService.getActiveEventId())
+	local mutations = FusionGenetics.rollMutations(result.modifiers, getMutationLuck(player), random, services.EventService.getRollEventId(active.eventId))
 	local modifiers = table.clone(result.modifiers)
 	for _, modifierId in mutations do
 		modifiers[modifierId] = true

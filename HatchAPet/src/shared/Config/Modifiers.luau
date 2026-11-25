@@ -127,6 +127,19 @@ function Modifiers.isAvailable(modifier: Modifier, activeEventId: string?): bool
 	return modifier.eventId == nil or modifier.eventId == activeEventId
 end
 
+-- Whether `eventId` unlocks a weather mutation (so it is worth remembering on a DNA / fusion).
+function Modifiers.isMutationEvent(eventId: string?): boolean
+	if not eventId then
+		return false
+	end
+	for _, modifier in MODIFIER_LIST do
+		if modifier.eventId == eventId then
+			return true
+		end
+	end
+	return false
+end
+
 -- Base chance of `modifier`, boosted when the running event favours it (Starry Night Shiny).
 function Modifiers.getChance(modifier: Modifier, activeEventId: string?): number
 	local serverEvent = if activeEventId then Events.ById[activeEventId] else nil

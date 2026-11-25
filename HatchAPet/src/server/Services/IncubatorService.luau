@@ -17,7 +17,11 @@
 	that many times faster (offline time is unaffected).
 
 	data.unlockedIncubators["N"] = true
-	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy? }   (unix seconds, UserId)
+	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy?, eventId? }   (unix seconds, UserId)
+
+	`eventId` is the last weather event (Config/Modifiers eventId) that ran while the DNA
+	was incubating: its mutation can still be rolled when the DNA is collected after the
+	event ended (EventService.getRollEventId).
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -181,7 +185,7 @@ local function hatch(player: Player, number: number)
 		uid = HttpService:GenerateGUID(false),
 		petId = slot.petId,
 		weight = PetMath.rollWeight(random),
-		modifiers = PetMath.rollModifiers(random, luckFactor * services.EventService.getModifierChanceMultiplier(), services.EventService.getActiveEventId()),
+		modifiers = PetMath.rollModifiers(random, luckFactor * services.EventService.getModifierChanceMultiplier(), services.EventService.getRollEventId(slot.eventId)),
 		isInPen = false,
 		hatchedAt = os.time(),
 	}
@@ -235,6 +239,7 @@ local function insertDna(player: Player, number: number)
 		petId = dna.petId,
 		startedAt = now,
 		readyAt = now + incubationSeconds,
+		eventId = services.EventService.getActiveWeatherEventId(),
 	}
 	services.StateService.markDirty(player)
 	renderPlayer(player)
@@ -342,6 +347,18 @@ function IncubatorService.cutRandomIncubator(player: Player, seconds: number): (
 end
 
 -- Pulls every incubating DNA of the player `seconds` closer (Wishing Star). Returns how many.
+-- A weather event started: every DNA still incubating in this server remembers it.
+function IncubatorService.noteWeatherEvent(eventId: string)
+	for player in services.DataService.getAllLoaded() do
+		local data = services.DataService.get(player)
+		for _, slot in (data and data.incubators) or {} do
+			if os.time() < slot.readyAt then
+				slot.eventId = eventId
+			end
+		end
+	end
+end
+
 function IncubatorService.advanceAll(player: Player, seconds: number): number
 	local data = services.DataService.get(player)
 	if not data then

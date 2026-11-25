@@ -12,6 +12,7 @@
 
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Events = require(Shared.Config.Events)
+local Modifiers = require(Shared.Config.Modifiers)
 local Remotes = require(Shared.Remotes)
 local WeightedRandom = require(Shared.Util.WeightedRandom)
 
@@ -58,6 +59,11 @@ local function beginEvent(serverEvent: Events.ServerEvent, durationSeconds: numb
 	activeEndsAt = now() + durationSeconds
 	publish()
 	refreshAllPlayers()
+	-- DNA already incubating and fusions already running catch this event's mutations.
+	if Modifiers.isMutationEvent(serverEvent.id) then
+		services.IncubatorService.noteWeatherEvent(serverEvent.id)
+		services.FusionService.noteWeatherEvent(serverEvent.id)
+	end
 	Remotes.getEvent("Announcement"):FireAllClients({
 		kind = "event",
 		title = serverEvent.displayName,
@@ -122,6 +128,29 @@ end
 -- Id of the running event, or nil (weather mutations need their event).
 function EventService.getActiveEventId(): string?
 	return if activeEvent then activeEvent.id else nil
+end
+
+--[[
+	Event whose mutations a DNA / fusion collected now can get. A weather event that ran
+	while it was incubating / fusing (`rememberedEventId`, saved on the slot) still counts
+	after it ended, so players don't have to be at the machine in the exact minutes of the
+	event. A weather event running right now wins over a remembered one.
+]]
+function EventService.getRollEventId(rememberedEventId: string?): string?
+	local activeId = EventService.getActiveEventId()
+	if Modifiers.isMutationEvent(activeId) then
+		return activeId
+	end
+	if rememberedEventId and Modifiers.isMutationEvent(rememberedEventId) then
+		return rememberedEventId
+	end
+	return activeId
+end
+
+-- Weather event running now (to save on a new slot), or nil.
+function EventService.getActiveWeatherEventId(): string?
+	local activeId = EventService.getActiveEventId()
+	return if Modifiers.isMutationEvent(activeId) then activeId else nil
 end
 
 -- Incubators of every player in this server count down this many times faster.
