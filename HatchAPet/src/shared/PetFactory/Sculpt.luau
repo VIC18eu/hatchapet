@@ -19,6 +19,17 @@
 	Animation: parts given `anim = { kind, hinge }` swing around `hinge` in the pen (see
 	WorldController): "Wing" and "Fin" flap around the forward axis, "Tail" sways around
 	the vertical axis. Every part of one wing shares the same hinge so it moves as one.
+
+	Fusions (see SculptBuilder): a sculpt marks its swappable body parts with
+	`group(slot, build)` and declares where each slot attaches with `socket(...)`. A fused
+	pet is one parent's sculpt with some slots taken from the other parent's sculpt, moved
+	from the donor's socket to the host's socket. Slots:
+	  Headgear - horns, antlers, crests and crowns on top of the head
+	  Wings    - wings (socket = root of the right wing, the left one is mirrored)
+	  Tail     - the tail, from where it leaves the body
+	  Back     - spikes, sails, fins and gadgets on top of the back
+	  Aura     - the pet's own particles and light, around the body centre
+	Parts outside every group (body, head, face, legs...) always belong to the host.
 ]]
 
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -61,14 +72,38 @@ export type EyeOptions = {
 	yawOut: number?,
 }
 
+export type SlotId = "Headgear" | "Wings" | "Tail" | "Back" | "Aura"
+
+export type Socket = {
+	-- Model-space point where the slot attaches (for Wings: the right wing's root).
+	position: Vector3,
+	-- Reference length grafts are scaled by: head width (Headgear), body height (Tail),
+	-- body length (Wings, Back, Aura).
+	size: number,
+	-- Names of the parts grafts may rest on (Headgear and Back snap onto them).
+	surfaces: { string }?,
+}
+
 local Sculpt = {}
 Sculpt.__index = Sculpt
+
+-- Build order of grafted slots (bodies first, so later slots can rest on earlier ones).
+Sculpt.SLOTS = table.freeze({ "Back", "Wings", "Tail", "Headgear", "Aura" }) :: { SlotId }
+-- Attribute holding the slot a part or attachment belongs to.
+Sculpt.GROUP_ATTRIBUTE = "SculptGroup"
+-- Attribute shared by the parts of one rigid piece (see Sculpt.piece).
+Sculpt.PIECE_ATTRIBUTE = "SculptPiece"
 
 export type Sculpt = typeof(setmetatable({} :: {
 	model: Model,
 	palette: { [string]: Color3 },
 	isFloating: boolean,
 	scale: number,
+	sockets: { [string]: Socket },
+	currentGroup: string?,
+	currentPiece: number?,
+	pieceCount: number,
+	coatColor: Color3?,
 }, Sculpt))
 
 function Sculpt.new(model: Model, palette: { [string]: Color3 }): Sculpt
@@ -77,6 +112,11 @@ function Sculpt.new(model: Model, palette: { [string]: Color3 }): Sculpt
 		palette = palette,
 		isFloating = false,
 		scale = 1,
+		sockets = {},
+		currentGroup = nil,
+		currentPiece = nil,
+		pieceCount = 0,
+		coatColor = nil,
 	}, Sculpt)
 end
 
@@ -112,6 +152,12 @@ local function finishPart(self: Sculpt, part: BasePart, name: string, size: Vect
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	applyOptions(part, options)
+	if self.currentGroup then
+		part:SetAttribute(Sculpt.GROUP_ATTRIBUTE, self.currentGroup)
+	end
+	if self.currentPiece then
+		part:SetAttribute(Sculpt.PIECE_ATTRIBUTE, self.currentPiece)
+	end
 	part.Parent = self.model
 	return part
 end
@@ -244,6 +290,9 @@ function Sculpt.attachment(self: Sculpt, name: string, position: Vector3 | CFram
 	local attachment = Instance.new("Attachment")
 	attachment.Name = name
 	attachment.CFrame = toCFrame(position)
+	if self.currentGroup then
+		attachment:SetAttribute(Sculpt.GROUP_ATTRIBUTE, self.currentGroup)
+	end
 	attachment.Parent = root
 	return attachment
 end
@@ -302,6 +351,40 @@ function Sculpt.light(self: Sculpt, position: Vector3, color: Color3, range: num
 	light.Shadows = false
 	light.Parent = attachment
 	return light
+end
+
+-- Fusion slots -------------------------------------------------------------------------
+
+-- Everything built inside `build` (parts, particles, lights) belongs to `slot`.
+function Sculpt.group(self: Sculpt, slot: SlotId, build: () -> ())
+	local previous = self.currentGroup
+	self.currentGroup = slot
+	build()
+	self.currentGroup = previous
+end
+
+--[[
+	Parts built inside `build` stay together when grafted onto another pet (a crown with
+	its points, one rib of a sail). Without it, grafted Headgear and Back parts are grouped
+	by contact, and each group settles on its own onto the new pet.
+]]
+function Sculpt.piece(self: Sculpt, build: () -> ())
+	local previous = self.currentPiece
+	self.pieceCount += 1
+	self.currentPiece = self.pieceCount
+	build()
+	self.currentPiece = previous
+end
+
+-- Where `slot` attaches on this pet (see Socket). Without a socket the slot never takes grafts.
+function Sculpt.socket(self: Sculpt, slot: SlotId, position: Vector3, size: number, surfaces: { string }?)
+	assert(table.find(Sculpt.SLOTS, slot), `Unknown sculpt slot {slot}`)
+	self.sockets[slot] = { position = position, size = size, surfaces = surfaces }
+end
+
+-- Main body colour fusions recolour (defaults to the colour of the part named "Body").
+function Sculpt.setCoat(self: Sculpt, color: Color3)
+	self.coatColor = color
 end
 
 -- Uniform size of the finished sculpt (applied after building, so it is authored at 1).

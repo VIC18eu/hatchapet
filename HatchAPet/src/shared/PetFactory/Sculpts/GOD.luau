@@ -67,16 +67,26 @@ function GOD.GlitchCat(s)
 	Anatomy.pointyEars(s, Vector3.new(0, 5.05, -1.4), 1.3, 0.8, 0.7, fur, magenta, 16)
 
 	-- Staircase tail, like a broken pixel line.
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.3, 1.9),
-		Vector3.new(0, 4.0, 2.4),
-		Vector3.new(0.4, 4.6, 2.4),
-		Vector3.new(0.4, 5.3, 2.8),
-	}, { 0.42, 0.42, 0.4, 0.38 }, { fur, magenta, fur }, { size = Vector3.new(0.6, 0.6, 0.6), color = cyan, material = Enum.Material.Neon })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.3, 1.9),
+			Vector3.new(0, 4.0, 2.4),
+			Vector3.new(0.4, 4.6, 2.4),
+			Vector3.new(0.4, 5.3, 2.8),
+		}, { 0.42, 0.42, 0.4, 0.38 }, { fur, magenta, fur }, { size = Vector3.new(0.6, 0.6, 0.6), color = cyan, material = Enum.Material.Neon })
+	end)
 
-	s:emit("Glitch", Vector3.new(0, 3.5, 0), "sparkle", { color = RAINBOW_SEQUENCE, rate = 14, size = 0.6 })
-	s:emit("Pixels", Vector3.new(0, 5, -1), "stars", { color = ColorSequence.new(cyan, magenta), rate = 4, size = 0.6 })
-	s:light(Vector3.new(0, 4, -1), magenta, 14, 1.6)
+	s:group("Aura", function()
+		s:emit("Glitch", Vector3.new(0, 3.5, 0), "sparkle", { color = RAINBOW_SEQUENCE, rate = 14, size = 0.6 })
+		s:emit("Pixels", Vector3.new(0, 5, -1), "stars", { color = ColorSequence.new(cyan, magenta), rate = 4, size = 0.6 })
+		s:light(Vector3.new(0, 4, -1), magenta, 14, 1.6)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.15, -1.5), 2)
+	s:socket("Wings", Vector3.new(0.75, 3.3, 0), 3.4)
+	s:socket("Tail", Vector3.new(0, 3.3, 1.9), 1.8)
+	s:socket("Back", Vector3.new(0, 3.8, 0.4), 3.4, { "Body", "Pixel" })
+	s:socket("Aura", Vector3.new(0, 3.2, 0.3), 3.4)
 end
 
 function GOD.WorldTurtle(s)
@@ -88,6 +98,7 @@ function GOD.WorldTurtle(s)
 	local landDark = rgb(50, 140, 60)
 	local stone = rgb(150, 150, 160)
 	s:setScale(1.6)
+	s:setCoat(skin)
 
 	s:mirror(function(side)
 		Anatomy.leg(s, Vector3.new(side * 1.6, 2.0, -1.5), 1.1, skin, skinLight)
@@ -105,32 +116,50 @@ function GOD.WorldTurtle(s)
 	end)
 
 	-- A tiny world on top: a tree, a snowy mountain and a rainbow arch.
-	s:box("Trunk", Vector3.new(0.3, 0.8, 0.3), Vector3.new(-0.6, 5.75, -0.9), rgb(130, 86, 50))
-	s:box("Leaves", Vector3.new(1.0, 0.9, 1.0), Vector3.new(-0.6, 6.5, -0.9), landDark)
-	s:box("Mountain", Vector3.new(1.0, 0.6, 1.0), Vector3.new(0.7, 5.65, 1.1), stone)
-	s:box("Mountain", Vector3.new(0.6, 0.5, 0.6), Vector3.new(0.7, 6.15, 1.1), stone)
-	s:box("Snow", Vector3.new(0.42, 0.3, 0.42), Vector3.new(0.7, 6.5, 1.1), WHITE)
-	for index, color in RAINBOW do
-		local points, widths = {}, {}
-		local z = 0.1 + (index - 3.5) * 0.17
-		for step = 0, 6 do
-			local t = step / 6
-			table.insert(points, Vector3.new(-1.3 + t * 2.6, 5.1 + math.sin(t * math.pi) * 1.6, z))
-			table.insert(widths, 0.18)
-		end
-		s:chain("Rainbow", points, widths, color, NEON)
-	end
+	s:group("Back", function()
+		s:piece(function()
+			s:box("Trunk", Vector3.new(0.3, 0.8, 0.3), Vector3.new(-0.6, 5.75, -0.9), rgb(130, 86, 50))
+			s:box("Leaves", Vector3.new(1.0, 0.9, 1.0), Vector3.new(-0.6, 6.5, -0.9), landDark)
+		end)
+		s:piece(function()
+			s:box("Mountain", Vector3.new(1.0, 0.6, 1.0), Vector3.new(0.7, 5.65, 1.1), stone)
+			s:box("Mountain", Vector3.new(0.6, 0.5, 0.6), Vector3.new(0.7, 6.15, 1.1), stone)
+			s:box("Snow", Vector3.new(0.42, 0.3, 0.42), Vector3.new(0.7, 6.5, 1.1), WHITE)
+		end)
+		s:piece(function()
+			for index, color in RAINBOW do
+				local points, widths = {}, {}
+				local z = 0.1 + (index - 3.5) * 0.17
+				for step = 0, 6 do
+					local t = step / 6
+					table.insert(points, Vector3.new(-1.3 + t * 2.6, 5.1 + math.sin(t * math.pi) * 1.6, z))
+					table.insert(widths, 0.18)
+				end
+				s:chain("Rainbow", points, widths, color, NEON)
+			end
+		end)
+	end)
 
 	-- Head, face and a stubby tail.
 	s:roundBox("Head", Vector3.new(1.8, 1.6, 1.9), Vector3.new(0, 2.9, -3.0), skin, 0.3)
 	s:eyes({ center = Vector3.new(0, 3.15, -3.96), spacing = 1.0, size = Vector2.new(0.4, 0.5) })
 	Anatomy.blush(s, Vector3.new(0, 2.75, -3.96), 1.45)
 	Anatomy.smile(s, Vector3.new(0, 2.55, -3.96), 0.36, rgb(40, 90, 60))
-	s:box("Tail", Vector3.new(0.6, 0.5, 0.8), Vector3.new(0, 2.3, 3.1), skin)
+	s:group("Tail", function()
+		s:box("Tail", Vector3.new(0.6, 0.5, 0.8), Vector3.new(0, 2.3, 3.1), skin)
+	end)
 
-	s:emit("Sparkles", Vector3.new(0, 6, 0.2), "sparkle", { color = RAINBOW_SEQUENCE, rate = 12, size = 0.5 })
-	s:emit("Stars", Vector3.new(0, 4, 0.2), "stars", { color = WHITE, rate = 4, size = 0.6 })
-	s:light(Vector3.new(0, 6, 0.2), rgb(255, 245, 200), 14, 1.4)
+	s:group("Aura", function()
+		s:emit("Sparkles", Vector3.new(0, 6, 0.2), "sparkle", { color = RAINBOW_SEQUENCE, rate = 12, size = 0.5 })
+		s:emit("Stars", Vector3.new(0, 4, 0.2), "stars", { color = WHITE, rate = 4, size = 0.6 })
+		s:light(Vector3.new(0, 6, 0.2), rgb(255, 245, 200), 14, 1.4)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 3.7, -3), 1.8)
+	s:socket("Wings", Vector3.new(1.6, 3.6, -0.3), 5.2)
+	s:socket("Tail", Vector3.new(0, 2.3, 2.75), 2.6)
+	s:socket("Back", Vector3.new(0, 5.25, 0.2), 4.4, { "Shell", "Land" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0.2), 4.4)
 end
 
 function GOD.InfinityDragon(s)
@@ -165,11 +194,15 @@ function GOD.InfinityDragon(s)
 	s:mirror(function(side)
 		s:box("Nostril", Vector3.new(0.16, 0.12, 0.05), Vector3.new(side * 0.3, 5.3, -4.36), RAINBOW[6], NEON)
 		s:box("Fang", Vector3.new(0.12, 0.2, 0.1), Vector3.new(side * 0.4, 4.45, -4.3), WHITE)
-		s:chain("Horn", {
-			Vector3.new(side * 0.6, 6.0, -2.3),
-			Vector3.new(side * 0.8, 6.7, -1.8),
-			Vector3.new(side * 0.9, 7.15, -1.0),
-		}, { 0.42, 0.3, 0.16 }, horn)
+	end)
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:chain("Horn", {
+				Vector3.new(side * 0.6, 6.0, -2.3),
+				Vector3.new(side * 0.8, 6.7, -1.8),
+				Vector3.new(side * 0.9, 7.15, -1.0),
+			}, { 0.42, 0.3, 0.16 }, horn)
+		end)
 	end)
 	s:eyes({ center = Vector3.new(0, 5.72, -3.51), spacing = 1.05, size = Vector2.new(0.42, 0.54), color = rgb(150, 60, 220) })
 	Anatomy.blush(s, Vector3.new(0, 5.25, -3.51), 1.55)
@@ -179,20 +212,32 @@ function GOD.InfinityDragon(s)
 	end)
 
 	-- Wings with rainbow membranes.
-	s:mirror(function(side)
-		Anatomy.membraneWing(s, side, Vector3.new(side * 0.75, 3.75, -0.4), 5, 3, scaleDark, { RAINBOW[5], RAINBOW[6], RAINBOW[1] }, { lift = 32 })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.membraneWing(s, side, Vector3.new(side * 0.75, 3.75, -0.4), 5, 3, scaleDark, { RAINBOW[5], RAINBOW[6], RAINBOW[1] }, { lift = 32 })
+		end)
 	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.2, 2.4),
-		Vector3.new(0, 2.8, 3.6),
-		Vector3.new(0, 2.8, 4.8),
-		Vector3.new(0, 3.3, 5.8),
-	}, { 0.9, 0.7, 0.5, 0.35 }, scale, { size = Vector3.new(1, 0.25, 1), color = GOLD, material = Enum.Material.Neon })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.2, 2.4),
+			Vector3.new(0, 2.8, 3.6),
+			Vector3.new(0, 2.8, 4.8),
+			Vector3.new(0, 3.3, 5.8),
+		}, { 0.9, 0.7, 0.5, 0.35 }, scale, { size = Vector3.new(1, 0.25, 1), color = GOLD, material = Enum.Material.Neon })
+	end)
 
-	s:emit("Aura", Vector3.new(0, 4, 0.4), "sparkle", { color = RAINBOW_SEQUENCE, rate = 16, size = 0.6 })
-	s:emit("Stars", Vector3.new(0, 6, -2), "stars", { color = WHITE, rate = 5, size = 0.6 })
-	s:light(Vector3.new(0, 5, -1), rgb(200, 160, 255), 14, 1.6)
+	s:group("Aura", function()
+		s:emit("Aura", Vector3.new(0, 4, 0.4), "sparkle", { color = RAINBOW_SEQUENCE, rate = 16, size = 0.6 })
+		s:emit("Stars", Vector3.new(0, 6, -2), "stars", { color = WHITE, rate = 5, size = 0.6 })
+		s:light(Vector3.new(0, 5, -1), rgb(200, 160, 255), 14, 1.6)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.25, -2.6), 1.9)
+	s:socket("Wings", Vector3.new(0.75, 3.75, -0.4), 4.2)
+	s:socket("Tail", Vector3.new(0, 3.2, 2.4), 2.2)
+	s:socket("Back", Vector3.new(0, 4.1, 0.6), 4.2, { "Body", "StarSpot" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0.4), 4.2)
 end
 
 function GOD.OmegaRex(s)
@@ -226,10 +271,14 @@ function GOD.OmegaRex(s)
 	end)
 	s:eyes({ center = Vector3.new(0, 6.25, -3.52), spacing = 1.25, size = Vector2.new(0.42, 0.54), color = rgb(220, 40, 60) })
 	Anatomy.blush(s, Vector3.new(0, 5.82, -3.52), 1.8)
-	s:box("Crown", Vector3.new(1.4, 0.35, 1.2), Vector3.new(0, 6.8, -1.6), GOLD)
-	for index = -1, 1 do
-		s:box("CrownPoint", Vector3.new(0.24, if index == 0 then 0.6 else 0.45, 0.24), Vector3.new(index * 0.5, 7.2, -2.08), GOLD)
-	end
+	s:group("Headgear", function()
+		s:piece(function()
+			s:box("Crown", Vector3.new(1.4, 0.35, 1.2), Vector3.new(0, 6.8, -1.6), GOLD)
+			for index = -1, 1 do
+				s:box("CrownPoint", Vector3.new(0.24, if index == 0 then 0.6 else 0.45, 0.24), Vector3.new(index * 0.5, 7.2, -2.08), GOLD)
+			end
+		end)
+	end)
 
 	-- Glowing rainbow spikes down the back.
 	local spikePositions = {
@@ -241,23 +290,36 @@ function GOD.OmegaRex(s)
 		Vector3.new(0, 4.1, 2.3),
 	}
 	for index, color in RAINBOW do
+		-- The last spike rides on the tail and moves with it.
 		local isOnTail = index == #RAINBOW
-		s:box("Spike", Vector3.new(0.36, 1.0, 0.7), spikePositions[index] + Vector3.new(0, 0.12, 0), color, {
-			material = Enum.Material.Neon,
-			anim = if isOnTail then { kind = "Tail", hinge = Vector3.new(0, 3.2, 2) } else nil,
-		})
+		s:group(if isOnTail then "Tail" else "Back", function()
+			s:box("Spike", Vector3.new(0.36, 1.0, 0.7), spikePositions[index] + Vector3.new(0, 0.12, 0), color, {
+				material = Enum.Material.Neon,
+				anim = if isOnTail then { kind = "Tail", hinge = Vector3.new(0, 3.2, 2) } else nil,
+			})
+		end)
 	end
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.2, 2),
-		Vector3.new(0, 2.8, 3.3),
-		Vector3.new(0, 2.6, 4.5),
-		Vector3.new(0, 2.7, 5.5),
-	}, { 1.6, 1.2, 0.8, 0.4 }, skin)
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.2, 2),
+			Vector3.new(0, 2.8, 3.3),
+			Vector3.new(0, 2.6, 4.5),
+			Vector3.new(0, 2.7, 5.5),
+		}, { 1.6, 1.2, 0.8, 0.4 }, skin)
+	end)
 
-	s:emit("Aura", Vector3.new(0, 4, 0.5), "fire", { color = RAINBOW_SEQUENCE, rate = 12, size = 1.2, spread = 180 })
-	s:emit("Sparkles", Vector3.new(0, 6, 0), "sparkle", { color = RAINBOW_SEQUENCE, rate = 10, size = 0.5 })
-	s:light(Vector3.new(0, 5, -1), rgb(255, 120, 200), 14, 1.6)
+	s:group("Aura", function()
+		s:emit("Aura", Vector3.new(0, 4, 0.5), "fire", { color = RAINBOW_SEQUENCE, rate = 12, size = 1.2, spread = 180 })
+		s:emit("Sparkles", Vector3.new(0, 6, 0), "sparkle", { color = RAINBOW_SEQUENCE, rate = 10, size = 0.5 })
+		s:light(Vector3.new(0, 5, -1), rgb(255, 120, 200), 14, 1.6)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.65, -2.1), 2.3, { "Head", "Brow" })
+	s:socket("Wings", Vector3.new(1, 4.3, -0.1), 3.4)
+	s:socket("Tail", Vector3.new(0, 3.2, 2), 2.6)
+	s:socket("Back", Vector3.new(0, 4.74, 0), 3.4, { "Body", "ChestPlate", "Neck" })
+	s:socket("Aura", Vector3.new(0, 4, 0.3), 3.4)
 end
 
 return table.freeze(GOD)

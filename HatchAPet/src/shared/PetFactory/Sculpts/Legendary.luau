@@ -49,13 +49,23 @@ function Legendary.AlphaWolf(s)
 	s:eyes({ center = Vector3.new(0, 5.17, -3.52), spacing = 1, size = Vector2.new(0.4, 0.5), color = rgb(30, 90, 160) })
 	Anatomy.pointyEars(s, Vector3.new(0, 5.87, -2.35), 1.25, 1.05, 0.62, fur, furLight, 8)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.6, 2.1),
-		Vector3.new(0, 4.1, 2.9),
-		Vector3.new(0, 4.9, 3.3),
-	}, { Vector2.new(0.75, 0.75), Vector2.new(0.95, 0.95), Vector2.new(0.9, 0.9) }, fur, { size = Vector3.new(0.85, 0.85, 0.9), color = furLight })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.6, 2.1),
+			Vector3.new(0, 4.1, 2.9),
+			Vector3.new(0, 4.9, 3.3),
+		}, { Vector2.new(0.75, 0.75), Vector2.new(0.95, 0.95), Vector2.new(0.9, 0.9) }, fur, { size = Vector3.new(0.85, 0.85, 0.9), color = furLight })
+	end)
 
-	s:emit("Frost", Vector3.new(0, 4, 0), "sparkle", { color = ice, rate = 4, size = 0.4 })
+	s:group("Aura", function()
+		s:emit("Frost", Vector3.new(0, 4, 0), "sparkle", { color = ice, rate = 4, size = 0.4 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.95, -2.6), 2, { "Head", "Mask" })
+	s:socket("Wings", Vector3.new(1, 3.8, -0.4), 4)
+	s:socket("Tail", Vector3.new(0, 3.6, 2.1), 2.1)
+	s:socket("Back", Vector3.new(0, 4.25, 0.5), 4, { "Body", "Saddle" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0), 4)
 end
 
 function Legendary.Orca(s)
@@ -76,8 +86,12 @@ function Legendary.Orca(s)
 		s:roundBox("Flipper", Vector3.new(1.5, 0.28, 1), CFrame.new(side * 1.85, y - 0.7, -1) * CFrame.Angles(0, 0, math.rad(side * -30)), black, 0.1, { anim = { kind = "Fin", hinge = Vector3.new(side * 1.4, y - 0.5, -1) } })
 	end)
 	-- Tall dorsal fin.
-	s:wedge("DorsalFin", Vector3.new(0.34, 2.1, 1.5), CFrame.new(0, y + 2.25, 0.25), black)
-	s:box("DorsalFin", Vector3.new(0.34, 1.2, 0.5), Vector3.new(0, y + 1.8, 1.25), black)
+	s:group("Back", function()
+		s:piece(function()
+			s:wedge("DorsalFin", Vector3.new(0.34, 2.1, 1.5), CFrame.new(0, y + 2.25, 0.25), black)
+			s:box("DorsalFin", Vector3.new(0.34, 1.2, 0.5), Vector3.new(0, y + 1.8, 1.25), black)
+		end)
+	end)
 
 	local tailAnim = { kind = "Tail", hinge = Vector3.new(0, y, 1.9) }
 	s:roundBox("Tail", Vector3.new(1.8, 1.7, 1.4), Vector3.new(0, y + 0.2, 2.5), black, 0.3, { anim = tailAnim })
@@ -89,7 +103,14 @@ function Legendary.Orca(s)
 	s:eyes({ center = Vector3.new(0, y + 0.35, -3.12), spacing = 1.25, size = Vector2.new(0.46, 0.6) })
 	Anatomy.blush(s, Vector3.new(0, y - 0.1, -3.12), 1.9)
 	Anatomy.smile(s, Vector3.new(0, y - 0.32, -3.21), 0.4, rgb(255, 120, 150))
-	s:emit("Bubbles", Vector3.new(0, y + 1.6, -0.5), "sparkle", { color = rgb(170, 225, 255), rate = 3 })
+	s:group("Aura", function()
+		s:emit("Bubbles", Vector3.new(0, y + 1.6, -0.5), "sparkle", { color = rgb(170, 225, 255), rate = 3 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 1.22, -2.3), 2.7, { "Head", "Body" })
+	s:socket("Wings", Vector3.new(1.25, y + 0.3, -0.3), 3.8)
+	s:socket("Back", Vector3.new(0, y + 1.3, 0.25), 3.8)
+	s:socket("Aura", Vector3.new(0, y, 0), 3.8)
 end
 
 function Legendary.Mammoth(s)
@@ -139,8 +160,18 @@ function Legendary.Mammoth(s)
 	s:eyes({ center = Vector3.new(0, 4.75, -3.47), spacing = 1.3, size = Vector2.new(0.4, 0.52) })
 	Anatomy.blush(s, Vector3.new(0, 4.25, -3.47), 1.95)
 
-	Anatomy.tail(s, { Vector3.new(0, 3.6, 2.4), Vector3.new(0, 3, 2.9) }, { 0.35, 0.3 }, fur, { size = Vector3.new(0.5, 0.6, 0.5), color = furDark })
-	s:emit("Snow", Vector3.new(0, 6, 0), "sparkle", { color = rgb(235, 245, 255), rate = 3, size = 0.35 })
+	s:group("Tail", function()
+		Anatomy.tail(s, { Vector3.new(0, 3.6, 2.4), Vector3.new(0, 3, 2.9) }, { 0.35, 0.3 }, fur, { size = Vector3.new(0.5, 0.6, 0.5), color = furDark })
+	end)
+	s:group("Aura", function()
+		s:emit("Snow", Vector3.new(0, 6, 0), "sparkle", { color = rgb(235, 245, 255), rate = 3, size = 0.35 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.1, -2.35), 2.6, { "Head", "Dome" })
+	s:socket("Wings", Vector3.new(1.4, 4.2, -0.4), 4.4)
+	s:socket("Tail", Vector3.new(0, 3.6, 2.4), 2.8)
+	s:socket("Back", Vector3.new(0, 5.3, -0.4), 4.4, { "Body", "Hump" })
+	s:socket("Aura", Vector3.new(0, 3.8, 0), 4.4)
 end
 
 function Legendary.Unicorn(s)
@@ -187,7 +218,10 @@ function Legendary.Unicorn(s)
 		table.insert(hornWidths, 0.42 - t * 0.32)
 		table.insert(hornColors, if index % 2 == 0 then gold else rgb(255, 240, 160))
 	end
-	s:chain("Horn", hornPoints, hornWidths, hornColors, { material = Enum.Material.Neon })
+	s:group("Headgear", function()
+		s:chain("Horn", hornPoints, hornWidths, hornColors, { material = Enum.Material.Neon })
+		s:light(Vector3.new(0, 7.4, -2.9), gold, 7, 1)
+	end)
 
 	-- Rainbow mane down the neck and a rainbow tail.
 	for index, color in rainbow do
@@ -209,10 +243,19 @@ function Legendary.Unicorn(s)
 		Vector3.new(0, 1.5, 3.2),
 		Vector3.new(0, 1, 3),
 	}
-	Anatomy.tail(s, tailPoints, { 0.55, 0.75, 0.8, 0.8, 0.75, 0.65, 0.5 }, rainbow)
+	s:group("Tail", function()
+		Anatomy.tail(s, tailPoints, { 0.55, 0.75, 0.8, 0.8, 0.75, 0.65, 0.5 }, rainbow)
+	end)
 
-	s:emit("Sparkles", Vector3.new(0, 4.5, 0), "sparkle", { color = rgb(255, 210, 245), rate = 6, size = 0.4 })
-	s:light(Vector3.new(0, 7.4, -2.9), gold, 7, 1)
+	s:group("Aura", function()
+		s:emit("Sparkles", Vector3.new(0, 4.5, 0), "sparkle", { color = rgb(255, 210, 245), rate = 6, size = 0.4 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.35, -2.3), 1.5, { "Head", "Forelock", "Mane" })
+	s:socket("Wings", Vector3.new(0.85, 4, -0.3), 3.8)
+	s:socket("Tail", Vector3.new(0, 4, 2), 2)
+	s:socket("Back", Vector3.new(0, 4.4, 0.4), 3.8)
+	s:socket("Aura", Vector3.new(0, 3.8, 0), 3.8)
 end
 
 function Legendary.Phoenix(s)
@@ -233,34 +276,48 @@ function Legendary.Phoenix(s)
 	Anatomy.blush(s, Vector3.new(0, y + 1.5, -1.71), 1.1, rgb(255, 200, 120))
 
 	-- Flame crest.
-	for index, offset in { Vector3.new(0, 0.55, -0.1), Vector3.new(0, 0.75, 0.35), Vector3.new(0, 0.45, 0.75) } do
-		local base = Vector3.new(0, y + 2.5, -0.9) + offset
-		s:beam("Crest", Vector3.new(0, y + 2.3, base.Z), base + Vector3.new(0, 0.5, 0.25 * index), 0.28, if index == 2 then flame else orange, NEON)
-	end
+	s:group("Headgear", function()
+		for index, offset in { Vector3.new(0, 0.55, -0.1), Vector3.new(0, 0.75, 0.35), Vector3.new(0, 0.45, 0.75) } do
+			local base = Vector3.new(0, y + 2.5, -0.9) + offset
+			s:beam("Crest", Vector3.new(0, y + 2.3, base.Z), base + Vector3.new(0, 0.5, 0.25 * index), 0.28, if index == 2 then flame else orange, NEON)
+		end
+	end)
 
 	-- Wings spread wide, burning at the tips.
-	s:mirror(function(side)
-		Anatomy.featherWing(s, side, Vector3.new(side * 0.9, y + 0.6, 0.1), 3.6, 2.4, { red, orange, gold }, { lift = 25, sweep = 10, neonTips = true })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.featherWing(s, side, Vector3.new(side * 0.9, y + 0.6, 0.1), 3.6, 2.4, { red, orange, gold }, { lift = 25, sweep = 10, neonTips = true })
+		end)
 	end)
 
 	-- Long trailing tail feathers.
-	for index = -1, 1 do
-		local start = Vector3.new(index * 0.35, y - 0.3, 1.3)
-		local points = {
-			start,
-			start + Vector3.new(index * 0.3, -0.5, 1.2),
-			start + Vector3.new(index * 0.6, -0.7, 2.4),
-			start + Vector3.new(index * 0.8, -0.4, 3.3),
-		}
-		Anatomy.tail(s, points, { 0.4, 0.4, 0.34, 0.24 }, { red, orange, flame }, { size = Vector3.new(0.6, 0.2, 0.8), color = flame, material = Enum.Material.Neon })
-	end
+	s:group("Tail", function()
+		for index = -1, 1 do
+			local start = Vector3.new(index * 0.35, y - 0.3, 1.3)
+			local points = {
+				start,
+				start + Vector3.new(index * 0.3, -0.5, 1.2),
+				start + Vector3.new(index * 0.6, -0.7, 2.4),
+				start + Vector3.new(index * 0.8, -0.4, 3.3),
+			}
+			Anatomy.tail(s, points, { 0.4, 0.4, 0.34, 0.24 }, { red, orange, flame }, { size = Vector3.new(0.6, 0.2, 0.8), color = flame, material = Enum.Material.Neon })
+		end
+	end)
 	s:mirror(function(side)
 		s:box("Talon", Vector3.new(0.3, 0.6, 0.3), Vector3.new(side * 0.45, y - 1.3, 0.2), gold)
 	end)
 
-	s:emit("Fire", Vector3.new(0, y - 0.4, 0.6), "fire", { color = ColorSequence.new(rgb(255, 230, 90), rgb(255, 70, 30)), rate = 14, size = 1 })
-	s:emit("Embers", Vector3.new(0, y + 1, 0), "sparkle", { color = rgb(255, 200, 80), rate = 6 })
-	s:light(Vector3.new(0, y, 0), orange, 10, 1.6)
+	s:group("Aura", function()
+		s:emit("Fire", Vector3.new(0, y - 0.4, 0.6), "fire", { color = ColorSequence.new(rgb(255, 230, 90), rgb(255, 70, 30)), rate = 14, size = 1 })
+		s:emit("Embers", Vector3.new(0, y + 1, 0), "sparkle", { color = rgb(255, 200, 80), rate = 6 })
+		s:light(Vector3.new(0, y, 0), orange, 10, 1.6)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 2.5, -0.9), 1.6)
+	s:socket("Wings", Vector3.new(0.9, y + 0.6, 0.1), 2.6)
+	s:socket("Tail", Vector3.new(0, y - 0.3, 1.3), 2.2)
+	s:socket("Back", Vector3.new(0, y + 1.1, 0.5), 2.6)
+	s:socket("Aura", Vector3.new(0, y, 0.2), 2.6)
 end
 
 function Legendary.TRex(s)
@@ -303,17 +360,27 @@ function Legendary.TRex(s)
 	s:eyes({ center = Vector3.new(0, 6.25, -3.52), spacing = 1.25, size = Vector2.new(0.42, 0.54) })
 	Anatomy.blush(s, Vector3.new(0, 5.82, -3.52), 1.8)
 	-- Rounded spikes down the back.
-	for index = 0, 5 do
-		local position = Vector3.new(0, 6.65 - index * 0.55, -1.6 + index * 0.75)
-		s:roundBox("Spike", Vector3.new(0.3, 0.55, 0.55), position, skinDark, 0.08)
-	end
+	s:group("Back", function()
+		for index = 0, 5 do
+			local position = Vector3.new(0, 6.65 - index * 0.55, -1.6 + index * 0.75)
+			s:roundBox("Spike", Vector3.new(0.3, 0.55, 0.55), position, skinDark, 0.08)
+		end
+	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.2, 2),
-		Vector3.new(0, 2.8, 3.3),
-		Vector3.new(0, 2.6, 4.5),
-		Vector3.new(0, 2.7, 5.5),
-	}, { 1.6, 1.2, 0.8, 0.4 }, skin)
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.2, 2),
+			Vector3.new(0, 2.8, 3.3),
+			Vector3.new(0, 2.6, 4.5),
+			Vector3.new(0, 2.7, 5.5),
+		}, { 1.6, 1.2, 0.8, 0.4 }, skin)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.65, -2.1), 2.3, { "Head", "Brow" })
+	s:socket("Wings", Vector3.new(1, 4.3, -0.1), 3.4)
+	s:socket("Tail", Vector3.new(0, 3.2, 2), 2.6)
+	s:socket("Back", Vector3.new(0, 4.74, 0), 3.4, { "Body", "Stripe", "Neck" })
+	s:socket("Aura", Vector3.new(0, 4, 0.3), 3.4)
 end
 
 function Legendary.BananaGorilla(s)
@@ -348,12 +415,17 @@ function Legendary.BananaGorilla(s)
 	s:eyes({ center = Vector3.new(0, 5.58, -1.76), spacing = 0.8, size = Vector2.new(0.36, 0.46) })
 
 	-- Banana peel hat and a banana in hand.
-	s:roundBox("BananaHat", Vector3.new(0.7, 0.7, 0.7), Vector3.new(0, 6.65, -0.6), banana, 0.12)
-	s:box("BananaStem", Vector3.new(0.2, 0.3, 0.2), Vector3.new(0, 7.1, -0.6), bananaTip)
-	for index, angle in { 0, 90, 180, 270 } do
-		local frame = CFrame.new(0, 6.5, -0.6) * CFrame.Angles(0, math.rad(angle + 45), 0) * CFrame.new(0, 0, -0.55) * CFrame.Angles(math.rad(-50), 0, 0)
-		s:box("BananaPeel", Vector3.new(0.4, 0.12, 0.8), frame, if index % 2 == 0 then banana else rgb(250, 235, 120))
-	end
+	s:group("Headgear", function()
+		s:piece(function()
+			s:roundBox("BananaHat", Vector3.new(0.7, 0.7, 0.7), Vector3.new(0, 6.65, -0.6), banana, 0.12)
+			s:box("BananaStem", Vector3.new(0.2, 0.3, 0.2), Vector3.new(0, 7.1, -0.6), bananaTip)
+			for index, angle in { 0, 90, 180, 270 } do
+				local frame = CFrame.new(0, 6.5, -0.6) * CFrame.Angles(0, math.rad(angle + 45), 0) * CFrame.new(0, 0, -0.55) * CFrame.Angles(math.rad(-50), 0, 0)
+				s:box("BananaPeel", Vector3.new(0.4, 0.12, 0.8), frame, if index % 2 == 0 then banana else rgb(250, 235, 120))
+			end
+		end)
+		s:emit("Bananas", Vector3.new(0, 7, -0.6), "sparkle", { color = banana, rate = 4, size = 0.4 })
+	end)
 	s:chain("Banana", {
 		Vector3.new(1.65, 0.45, -1.35),
 		Vector3.new(1.75, 1.1, -1.95),
@@ -362,7 +434,11 @@ function Legendary.BananaGorilla(s)
 	}, { 0.36, 0.42, 0.4, 0.3 }, banana)
 	s:box("BananaTip", Vector3.new(0.16, 0.22, 0.16), Vector3.new(1.59, 2.65, -2.19), bananaTip)
 
-	s:emit("Bananas", Vector3.new(0, 7, -0.6), "sparkle", { color = banana, rate = 4, size = 0.4 })
+	s:socket("Headgear", Vector3.new(0, 6.4, -0.6), 2.1, { "Head", "Brow" })
+	s:socket("Wings", Vector3.new(1.15, 4.2, 0.6), 2.6)
+	s:socket("Tail", Vector3.new(0, 3, 1.5), 2.9)
+	s:socket("Back", Vector3.new(0, 4.95, 0.9), 2.6, { "Body", "SilverBack" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0.3), 2.6)
 end
 
 return table.freeze(Legendary)

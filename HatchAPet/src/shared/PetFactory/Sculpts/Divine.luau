@@ -48,24 +48,39 @@ function Divine.SeraphEagle(s)
 	s:box("BeakTip", Vector3.new(0.5, 0.35, 0.3), Vector3.new(0, 4.82, -1.6), GOLD_DARK)
 	s:eyes({ center = Vector3.new(0, 5.5, -1.01), spacing = 0.92, size = Vector2.new(0.36, 0.48), color = rgb(40, 110, 200) })
 	Anatomy.blush(s, Vector3.new(0, 5.1, -1.01), 1.3)
-	crown(s, Vector3.new(0, 6.1, -0.2), 1.3, rgb(110, 220, 255))
+	s:group("Headgear", function()
+		s:piece(function()
+			crown(s, Vector3.new(0, 6.1, -0.2), 1.3, rgb(110, 220, 255))
+		end)
+	end)
 
 	-- Four wings: a great upper pair and a smaller lower pair.
-	s:mirror(function(side)
-		Anatomy.featherWing(s, side, Vector3.new(side * 0.8, 4.2, 0.4), 4.2, 2.3, wing, { lift = 45, sweep = 15, neonTips = true })
-		Anatomy.featherWing(s, side, Vector3.new(side * 0.8, 2.6, 0.5), 2.6, 1.6, wing, { lift = -15, sweep = 20 })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.featherWing(s, side, Vector3.new(side * 0.8, 4.2, 0.4), 4.2, 2.3, wing, { lift = 45, sweep = 15, neonTips = true })
+			Anatomy.featherWing(s, side, Vector3.new(side * 0.8, 2.6, 0.5), 2.6, 1.6, wing, { lift = -15, sweep = 20 })
+		end)
 	end)
 
 	-- Fanned tail feathers.
-	local tailAnim = { kind = "Tail", hinge = Vector3.new(0, 2.1, 1.1) }
-	for index = -1, 1 do
-		local frame = CFrame.new(index * 0.4, 2.3, 1.75) * CFrame.Angles(math.rad(-20), math.rad(index * 18), 0)
-		s:box("TailFeather", Vector3.new(0.55, 0.15, 1.6), frame, if index == 0 then GOLD else feather, { anim = tailAnim })
-	end
+	s:group("Tail", function()
+		local tailAnim = { kind = "Tail", hinge = Vector3.new(0, 2.1, 1.1) }
+		for index = -1, 1 do
+			local frame = CFrame.new(index * 0.4, 2.3, 1.75) * CFrame.Angles(math.rad(-20), math.rad(index * 18), 0)
+			s:box("TailFeather", Vector3.new(0.55, 0.15, 1.6), frame, if index == 0 then GOLD else feather, { anim = tailAnim })
+		end
+	end)
 
-	s:emit("Light", Vector3.new(0, 4, 0.3), "sparkle", { color = rgb(255, 235, 160), rate = 10, size = 0.5 })
-	s:emit("Feathers", Vector3.new(0, 6.5, -0.2), "stars", { color = GOLD, rate = 3, size = 0.6 })
-	s:light(Vector3.new(0, 5.5, 0), rgb(255, 230, 160), 12, 1.6)
+	s:group("Aura", function()
+		s:emit("Light", Vector3.new(0, 4, 0.3), "sparkle", { color = rgb(255, 235, 160), rate = 10, size = 0.5 })
+		s:emit("Feathers", Vector3.new(0, 6.5, -0.2), "stars", { color = GOLD, rate = 3, size = 0.6 })
+		s:light(Vector3.new(0, 5.5, 0), rgb(255, 230, 160), 12, 1.6)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.1, -0.2), 1.7)
+	s:socket("Wings", Vector3.new(0.8, 4.2, 0.4), 2)
+	s:socket("Tail", Vector3.new(0, 2.3, 1.1), 2.8)
+	s:socket("Aura", Vector3.new(0, 3.5, 0.2), 2)
 end
 
 function Divine.MechaShark(s)
@@ -97,7 +112,9 @@ function Divine.MechaShark(s)
 		s:box("ThrusterGlow", Vector3.new(0.5, 0.5, 0.08), Vector3.new(side * 1.2, y - 0.4, 2.42), rgb(255, 150, 60), NEON)
 		s:emit("Thrust", CFrame.new(side * 1.2, y - 0.4, 2.5), "fire", { color = ColorSequence.new(rgb(255, 220, 120), rgb(255, 90, 30)), rate = 12, size = 0.7, direction = Enum.NormalId.Back })
 	end)
-	s:wedge("DorsalFin", Vector3.new(0.3, 1.6, 1.6), CFrame.new(0, y + 2.0, 0.4), GOLD)
+	s:group("Back", function()
+		s:wedge("DorsalFin", Vector3.new(0.3, 1.6, 1.6), CFrame.new(0, y + 2.0, 0.4), GOLD)
+	end)
 
 	-- Tail with two lobes.
 	local tailAnim = { kind = "Tail", hinge = Vector3.new(0, y, 2.3) }
@@ -105,8 +122,15 @@ function Divine.MechaShark(s)
 	s:beam("TailFin", Vector3.new(0, y + 0.3, 3.3), Vector3.new(0, y + 1.8, 4.3), Vector2.new(0.3, 0.9), metalDark, { anim = tailAnim })
 	s:beam("TailFin", Vector3.new(0, y - 0.1, 3.3), Vector3.new(0, y - 1.0, 4.0), Vector2.new(0.3, 0.7), metalDark, { anim = tailAnim })
 
-	s:emit("Sparks", Vector3.new(0, y + 1, 0), "sparkle", { color = glow, rate = 6 })
-	s:light(Vector3.new(0, y, -2), glow, 10, 1.3)
+	s:group("Aura", function()
+		s:emit("Sparks", Vector3.new(0, y + 1, 0), "sparkle", { color = glow, rate = 6 })
+		s:light(Vector3.new(0, y, -2), glow, 10, 1.3)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 1, -2.5), 2.4, { "Head", "Body" })
+	s:socket("Wings", Vector3.new(1.15, y + 0.3, -0.3), 4.6)
+	s:socket("Back", Vector3.new(0, y + 1.2, 0.2), 4.6)
+	s:socket("Aura", Vector3.new(0, y, 0.2), 4.6)
 end
 
 function Divine.Leviathan(s)
@@ -149,19 +173,29 @@ function Divine.Leviathan(s)
 	s:mirror(function(side)
 		s:box("Nostril", Vector3.new(0.14, 0.1, 0.05), Vector3.new(side * 0.3, 5.2, -4.46), scaleDark)
 		s:box("Fang", Vector3.new(0.12, 0.2, 0.1), Vector3.new(side * 0.42, 4.45, -4.42), WHITE)
-		s:chain("Horn", {
-			Vector3.new(side * 0.6, 5.85, -2.0),
-			Vector3.new(side * 0.85, 6.5, -1.3),
-			Vector3.new(side * 0.95, 6.8, -0.6),
-		}, { 0.4, 0.3, 0.15 }, GOLD)
 		s:wedge("CheekFin", Vector3.new(0.2, 1.0, 1.1), CFrame.new(side * 1.05, 5.2, -2.0) * CFrame.Angles(0, 0, math.rad(side * -40)), frill)
+	end)
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:chain("Horn", {
+				Vector3.new(side * 0.6, 5.85, -2.0),
+				Vector3.new(side * 0.85, 6.5, -1.3),
+				Vector3.new(side * 0.95, 6.8, -0.6),
+			}, { 0.4, 0.3, 0.15 }, GOLD)
+		end)
+		s:box("Pearl", Vector3.new(0.4, 0.3, 0.4), Vector3.new(0, 6.1, -2.9), glow, NEON)
 	end)
 	s:eyes({ center = Vector3.new(0, 5.55, -3.51), spacing = 1.2, size = Vector2.new(0.42, 0.54) })
 	Anatomy.blush(s, Vector3.new(0, 5.1, -3.51), 1.75)
-	s:box("Pearl", Vector3.new(0.4, 0.3, 0.4), Vector3.new(0, 6.1, -2.9), glow, NEON)
 
-	s:emit("Bubbles", Vector3.new(0, 3.5, 0.8), "sparkle", { color = rgb(170, 240, 255), rate = 8, size = 0.5 })
-	s:light(Vector3.new(0, 4, 0), glow, 12, 1.3)
+	s:group("Aura", function()
+		s:emit("Bubbles", Vector3.new(0, 3.5, 0.8), "sparkle", { color = rgb(170, 240, 255), rate = 8, size = 0.5 })
+		s:light(Vector3.new(0, 4, 0), glow, 12, 1.3)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6, -2.4), 2)
+	s:socket("Wings", Vector3.new(0.5, 3.3, -0.9), 4)
+	s:socket("Aura", Vector3.new(0, 3.4, 0.5), 4)
 end
 
 function Divine.TitanElephant(s)
@@ -210,10 +244,20 @@ function Divine.TitanElephant(s)
 	s:box("Headpiece", Vector3.new(1.3, 0.45, 0.1), Vector3.new(0, 5.6, -3.52), GOLD)
 	s:box("HeadJewel", Vector3.new(0.32, 0.32, 0.08), Vector3.new(0, 5.6, -3.6), jewel, NEON)
 
-	Anatomy.tail(s, { Vector3.new(0, 4, 2.6), Vector3.new(0, 3.3, 3.0) }, { 0.35, 0.3 }, skin, { size = Vector3.new(0.5, 0.6, 0.5), color = GOLD })
+	s:group("Tail", function()
+		Anatomy.tail(s, { Vector3.new(0, 4, 2.6), Vector3.new(0, 3.3, 3.0) }, { 0.35, 0.3 }, skin, { size = Vector3.new(0.5, 0.6, 0.5), color = GOLD })
+	end)
 
-	s:emit("Glitter", Vector3.new(0, 5.5, 0.4), "sparkle", { color = GOLD, rate = 8, size = 0.5 })
-	s:light(Vector3.new(0, 5.5, -1), rgb(255, 225, 150), 12, 1.4)
+	s:group("Aura", function()
+		s:emit("Glitter", Vector3.new(0, 5.5, 0.4), "sparkle", { color = GOLD, rate = 8, size = 0.5 })
+		s:light(Vector3.new(0, 5.5, -1), rgb(255, 225, 150), 12, 1.4)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.9, -2.5), 2.6)
+	s:socket("Wings", Vector3.new(1.45, 4.4, -0.4), 4.6)
+	s:socket("Tail", Vector3.new(0, 4, 2.6), 2.9)
+	s:socket("Back", Vector3.new(0, 5.35, 0.4), 4.6, { "Body", "Blanket", "Trim" })
+	s:socket("Aura", Vector3.new(0, 4, 0.3), 4.6)
 end
 
 function Divine.GalaxyKitsune(s)
@@ -245,19 +289,29 @@ function Divine.GalaxyKitsune(s)
 	s:box("Mark", Vector3.new(0.18, 0.4, 0.08), Vector3.new(0, 4.95, -2.62), pink, NEON)
 
 	-- Five galaxy tails fanning out behind.
-	for index = -2, 2 do
-		local angle = math.rad(index * 28)
-		local base = Vector3.new(index * 0.15, 3.3, 1.9)
-		Anatomy.tail(s, {
-			base,
-			base + Vector3.new(math.sin(angle) * 1.0, 0.9, 0.9),
-			base + Vector3.new(math.sin(angle) * 1.9, 2.2, 1.3),
-		}, { 0.6, 0.9, 0.8 }, tailColors, { size = Vector3.new(0.9, 0.9, 0.9), color = rgb(255, 225, 250), material = Enum.Material.Neon })
-	end
+	s:group("Tail", function()
+		for index = -2, 2 do
+			local angle = math.rad(index * 28)
+			local base = Vector3.new(index * 0.15, 3.3, 1.9)
+			Anatomy.tail(s, {
+				base,
+				base + Vector3.new(math.sin(angle) * 1.0, 0.9, 0.9),
+				base + Vector3.new(math.sin(angle) * 1.9, 2.2, 1.3),
+			}, { 0.6, 0.9, 0.8 }, tailColors, { size = Vector3.new(0.9, 0.9, 0.9), color = rgb(255, 225, 250), material = Enum.Material.Neon })
+		end
+		s:emit("Stars", Vector3.new(0, 5.5, 3), "stars", { color = rgb(255, 230, 255), rate = 6, size = 0.6 })
+		s:light(Vector3.new(0, 5, 3), pink, 12, 1.3)
+	end)
 
-	s:emit("Stars", Vector3.new(0, 5.5, 3), "stars", { color = rgb(255, 230, 255), rate = 6, size = 0.6 })
-	s:emit("Sparkles", Vector3.new(0, 3.5, 0), "sparkle", { color = pink, rate = 6 })
-	s:light(Vector3.new(0, 5, 3), pink, 12, 1.3)
+	s:group("Aura", function()
+		s:emit("Sparkles", Vector3.new(0, 3.5, 0), "sparkle", { color = pink, rate = 6 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.2, -1.8), 1.8)
+	s:socket("Wings", Vector3.new(0.75, 3.3, 0), 3.4)
+	s:socket("Tail", Vector3.new(0, 3.3, 1.9), 1.8)
+	s:socket("Back", Vector3.new(0, 3.8, 0.4), 3.4, { "Body", "StarSpot" })
+	s:socket("Aura", Vector3.new(0, 3.2, 0.3), 3.4)
 end
 
 return table.freeze(Divine)

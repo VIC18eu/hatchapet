@@ -1,5 +1,8 @@
 --[[
 	Epic sculpts: real animals with a touch of fantasy, ~5-6 studs tall.
+
+	Every sculpt groups its swappable parts (s:group) and declares its sockets (s:socket)
+	so fusions can trade horns, wings, tails, back pieces and auras (see Sculpt).
 ]]
 
 local Anatomy = require(script.Parent.Anatomy)
@@ -50,12 +53,20 @@ function Epic.Lion(s)
 	Anatomy.blush(s, Vector3.new(0, 4.38, -3.37), 1.72)
 	Anatomy.roundEars(s, Vector3.new(0, 5.55, -2.25), 1.7, 0.62, fur, maneDark)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.4, 2.1),
-		Vector3.new(0, 3.5, 3),
-		Vector3.new(0, 4.1, 3.6),
-		Vector3.new(0, 4.8, 3.8),
-	}, { 0.38, 0.34, 0.32, 0.3 }, fur, { size = Vector3.new(0.75, 0.75, 0.85), color = mane })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.4, 2.1),
+			Vector3.new(0, 3.5, 3),
+			Vector3.new(0, 4.1, 3.6),
+			Vector3.new(0, 4.8, 3.8),
+		}, { 0.38, 0.34, 0.32, 0.3 }, fur, { size = Vector3.new(0.75, 0.75, 0.85), color = mane })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.55, -2.4), 2.3, { "Head", "Mane" })
+	s:socket("Wings", Vector3.new(1.15, 3.7, -0.4), 4)
+	s:socket("Tail", Vector3.new(0, 3.4, 2.1), 2.3)
+	s:socket("Back", Vector3.new(0, 3.9, 0.6), 4)
+	s:socket("Aura", Vector3.new(0, 3.5, 0), 4)
 end
 
 function Epic.Narwhal(s)
@@ -100,8 +111,17 @@ function Epic.Narwhal(s)
 		table.insert(tuskWidths, 0.46 - t * 0.34)
 		table.insert(tuskColors, if index % 2 == 0 then tusk else tuskDark)
 	end
-	s:chain("Tusk", tuskPoints, tuskWidths, tuskColors)
-	s:emit("Bubbles", Vector3.new(0, y + 1.4, 0), "sparkle", { color = rgb(190, 235, 255), rate = 2 })
+	s:group("Headgear", function()
+		s:chain("Tusk", tuskPoints, tuskWidths, tuskColors)
+	end)
+	s:group("Aura", function()
+		s:emit("Bubbles", Vector3.new(0, y + 1.4, 0), "sparkle", { color = rgb(190, 235, 255), rate = 2 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 1.2, -2.2), 2.5, { "Head", "Body" })
+	s:socket("Wings", Vector3.new(1.15, y + 0.3, -0.2), 3.6)
+	s:socket("Back", Vector3.new(0, y + 1.25, 0.1), 3.6)
+	s:socket("Aura", Vector3.new(0, y, 0), 3.6)
 end
 
 function Epic.Peacock(s)
@@ -133,17 +153,20 @@ function Epic.Peacock(s)
 	s:eyes({ center = Vector3.new(0, 5.12, -1.96), spacing = 0.64, size = Vector2.new(0.3, 0.4) })
 	s:box("Beak", Vector3.new(0.34, 0.26, 0.4), Vector3.new(0, 4.82, -2.1), beak)
 	s:box("Beak", Vector3.new(0.2, 0.16, 0.24), Vector3.new(0, 4.76, -2.36), beak)
-	for index = -1, 1 do
-		local tip = Vector3.new(index * 0.38, 6.35, -1.05)
-		s:beam("Crest", Vector3.new(index * 0.18, 5.62, -1.2), tip, 0.08, greenDark)
-		s:ball("CrestTip", 0.28, tip, teal, { material = Enum.Material.Neon })
-	end
+	s:group("Headgear", function()
+		for index = -1, 1 do
+			s:piece(function()
+				local tip = Vector3.new(index * 0.38, 6.35, -1.05)
+				s:beam("Crest", Vector3.new(index * 0.18, 5.62, -1.2), tip, 0.08, greenDark)
+				s:ball("CrestTip", 0.28, tip, teal, { material = Enum.Material.Neon })
+			end)
+		end
+	end)
 
 	-- The fan: two rows of feathers radiating from the rump, leaning back.
 	local center = Vector3.new(0, 2.7, 1.55)
 	local lean = math.rad(18)
 	local normal = Vector3.new(0, -math.sin(lean), math.cos(lean))
-	s:roundBox("FanBase", Vector3.new(1.3, 1.1, 0.7), center, greenDark, 0.2)
 	local function feather(angle: number, radius: number, width: number, color: Color3, withSpot: boolean)
 		local flat = Vector3.new(math.sin(angle), math.cos(angle), 0)
 		local direction = Vector3.new(flat.X, flat.Y * math.cos(lean), flat.Y * math.sin(lean))
@@ -159,14 +182,23 @@ function Epic.Peacock(s)
 			s:box("FeatherEye", Vector3.new(0.22, 0.1, 0.22), frame, spotBlue)
 		end
 	end
-	for index = 0, 10 do
-		local angle = math.rad(-84 + index * 16.8)
-		feather(angle, 3.5 + 0.6 * math.cos(angle), 0.7, green, true)
-	end
-	for index = 0, 8 do
-		local angle = math.rad(-76 + index * 19)
-		feather(angle, 2.3 + 0.35 * math.cos(angle), 0.6, teal, false)
-	end
+	s:group("Tail", function()
+		s:roundBox("FanBase", Vector3.new(1.3, 1.1, 0.7), center, greenDark, 0.2)
+		for index = 0, 10 do
+			local angle = math.rad(-84 + index * 16.8)
+			feather(angle, 3.5 + 0.6 * math.cos(angle), 0.7, green, true)
+		end
+		for index = 0, 8 do
+			local angle = math.rad(-76 + index * 19)
+			feather(angle, 2.3 + 0.35 * math.cos(angle), 0.6, teal, false)
+		end
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.7, -1.25), 1.4)
+	s:socket("Wings", Vector3.new(0.85, 2.9, 0.1), 2.6)
+	s:socket("Tail", Vector3.new(0, 2.7, 1.3), 2)
+	s:socket("Back", Vector3.new(0, 3.4, 0.4), 2.6)
+	s:socket("Aura", Vector3.new(0, 2.6, 0), 2.6)
 end
 
 function Epic.Triceratops(s)
@@ -204,14 +236,24 @@ function Epic.Triceratops(s)
 	end
 	s:roundBox("Snout", Vector3.new(1.3, 1.1, 0.9), Vector3.new(0, 2.62, -3.95), skin, 0.2)
 	s:box("Beak", Vector3.new(0.9, 0.55, 0.45), Vector3.new(0, 2.3, -4.45), beak)
-	s:mirror(function(side)
-		s:chain("Horn", { Vector3.new(side * 0.62, 3.75, -3), Vector3.new(side * 0.72, 4.3, -3.75), Vector3.new(side * 0.78, 4.7, -4.5) }, { 0.38, 0.26, 0.1 }, horn)
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:chain("Horn", { Vector3.new(side * 0.62, 3.75, -3), Vector3.new(side * 0.72, 4.3, -3.75), Vector3.new(side * 0.78, 4.7, -4.5) }, { 0.38, 0.26, 0.1 }, horn)
+		end)
+		s:chain("Horn", { Vector3.new(0, 3.05, -4.3), Vector3.new(0, 3.55, -4.62) }, { 0.32, 0.1 }, horn)
 	end)
-	s:chain("Horn", { Vector3.new(0, 3.05, -4.3), Vector3.new(0, 3.55, -4.62) }, { 0.32, 0.1 }, horn)
 	s:eyes({ center = Vector3.new(0, 3.3, -3.72), spacing = 1.3, size = Vector2.new(0.42, 0.54) })
 	Anatomy.blush(s, Vector3.new(0, 2.9, -3.72), 1.8)
 
-	Anatomy.tail(s, { Vector3.new(0, 2.8, 2.3), Vector3.new(0, 2.5, 3.5), Vector3.new(0, 2, 4.5) }, { 1.3, 0.8, 0.35 }, skin)
+	s:group("Tail", function()
+		Anatomy.tail(s, { Vector3.new(0, 2.8, 2.3), Vector3.new(0, 2.5, 3.5), Vector3.new(0, 2, 4.5) }, { 1.3, 0.8, 0.35 }, skin)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 4, -2.6), 2.4, { "Head", "Snout" })
+	s:socket("Wings", Vector3.new(1.25, 3.4, -0.5), 4.4)
+	s:socket("Tail", Vector3.new(0, 2.8, 2.3), 2.4)
+	s:socket("Back", Vector3.new(0, 3.9, 0.4), 4.4, { "Body", "Stripe" })
+	s:socket("Aura", Vector3.new(0, 3, 0), 4.4)
 end
 
 function Epic.SpiritStag(s)
@@ -247,18 +289,33 @@ function Epic.SpiritStag(s)
 		local earFrame = CFrame.new(side * 0.98, 5.25, -1.8) * CFrame.Angles(0, 0, math.rad(side * 22))
 		s:roundBox("Ear", Vector3.new(0.8, 0.34, 0.3), earFrame, fur, 0.08)
 		s:box("EarInner", Vector3.new(0.5, 0.18, 0.06), earFrame * CFrame.new(0, 0, -0.16), furShade)
-
-		-- Glowing antlers with two tines each.
-		local antler = { material = Enum.Material.Neon, transparency = 0.05 }
-		local base, mid, top = Vector3.new(side * 0.42, 5.5, -1.8), Vector3.new(side * 0.8, 6.4, -1.6), Vector3.new(side * 1.02, 7.2, -1.3)
-		s:chain("Antler", { base, mid, top }, { 0.22, 0.18, 0.14 }, glow, antler)
-		s:beam("Antler", mid, Vector3.new(side * 1.45, 6.85, -2.05), 0.14, glow, antler)
-		s:beam("Antler", Vector3.new(side * 0.95, 6.95, -1.4), Vector3.new(side * 1.6, 7.45, -1.25), 0.12, glow, antler)
 	end)
-	Anatomy.tail(s, { Vector3.new(0, 3.4, 1.8), Vector3.new(0, 3.7, 2.2) }, { 0.55, 0.45 }, white)
 
-	s:light(Vector3.new(0, 6.6, -1.5), glow, 9, 1.2)
-	s:emit("Spirit", Vector3.new(0, 4, 0), "sparkle", { color = glow, rate = 5, size = 0.35 })
+	-- Glowing antlers with two tines each.
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:piece(function()
+				local antler = { material = Enum.Material.Neon, transparency = 0.05 }
+				local base, mid, top = Vector3.new(side * 0.42, 5.5, -1.8), Vector3.new(side * 0.8, 6.4, -1.6), Vector3.new(side * 1.02, 7.2, -1.3)
+				s:chain("Antler", { base, mid, top }, { 0.22, 0.18, 0.14 }, glow, antler)
+				s:beam("Antler", mid, Vector3.new(side * 1.45, 6.85, -2.05), 0.14, glow, antler)
+				s:beam("Antler", Vector3.new(side * 0.95, 6.95, -1.4), Vector3.new(side * 1.6, 7.45, -1.25), 0.12, glow, antler)
+			end)
+		end)
+		s:light(Vector3.new(0, 6.6, -1.5), glow, 9, 1.2)
+	end)
+	s:group("Tail", function()
+		Anatomy.tail(s, { Vector3.new(0, 3.4, 1.8), Vector3.new(0, 3.7, 2.2) }, { 0.55, 0.45 }, white)
+	end)
+	s:group("Aura", function()
+		s:emit("Spirit", Vector3.new(0, 4, 0), "sparkle", { color = glow, rate = 5, size = 0.35 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.55, -1.9), 1.5)
+	s:socket("Wings", Vector3.new(0.75, 3.5, -0.2), 3.4)
+	s:socket("Tail", Vector3.new(0, 3.4, 1.8), 1.8)
+	s:socket("Back", Vector3.new(0, 3.85, 0.3), 3.4, { "Body", "GlowSpot" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0), 3.4)
 end
 
 function Epic.DiscoLlama(s)
@@ -304,26 +361,36 @@ function Epic.DiscoLlama(s)
 	s:roundBox("Tuft", Vector3.new(0.8, 0.4, 0.8), Vector3.new(0, 6.3, -1.55), wool, 0.12)
 
 	-- Disco ball hat.
-	local ballCenter = Vector3.new(0, 7.05, -1.55)
-	-- Faceted like a real mirror ball (and like the rest of the blocky world).
-	s:box("DiscoBall", Vector3.new(0.95, 0.95, 0.95), CFrame.new(ballCenter) * CFrame.Angles(0, math.rad(45), 0), rgb(215, 222, 236), mirrorBall)
-	s:box("DiscoBall", Vector3.new(0.95, 0.95, 0.95), CFrame.new(ballCenter) * CFrame.Angles(math.rad(45), 0, 0), rgb(200, 210, 228), mirrorBall)
-	s:box("DiscoBall", Vector3.new(1.05, 0.7, 1.05), ballCenter, rgb(230, 236, 246), mirrorBall)
-	for index, color in { rgb(255, 80, 200), rgb(90, 240, 255), rgb(255, 240, 70), rgb(140, 255, 120), rgb(255, 80, 200), rgb(90, 240, 255) } do
-		local angle = index / 6 * math.pi * 2
-		local tile = ballCenter + Vector3.new(math.cos(angle) * 0.5, ((index % 3) - 1) * 0.22, math.sin(angle) * 0.5)
-		s:box("DiscoTile", Vector3.new(0.18, 0.18, 0.18), CFrame.lookAt(tile, ballCenter), color, { material = Enum.Material.Neon })
-	end
-	s:emit("Disco", Vector3.new(0, 6.95, -1.55), "sparkle", {
-		color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rgb(255, 80, 200)),
-			ColorSequenceKeypoint.new(0.5, rgb(90, 240, 255)),
-			ColorSequenceKeypoint.new(1, rgb(255, 240, 70)),
-		}),
-		rate = 8,
-		size = 0.4,
-	})
-	Anatomy.tail(s, { Vector3.new(0, 3.4, 1.7), Vector3.new(0, 3.6, 2.1) }, { 0.6, 0.55 }, wool)
+	s:group("Headgear", function()
+		local ballCenter = Vector3.new(0, 7.05, -1.55)
+		-- Faceted like a real mirror ball (and like the rest of the blocky world).
+		s:box("DiscoBall", Vector3.new(0.95, 0.95, 0.95), CFrame.new(ballCenter) * CFrame.Angles(0, math.rad(45), 0), rgb(215, 222, 236), mirrorBall)
+		s:box("DiscoBall", Vector3.new(0.95, 0.95, 0.95), CFrame.new(ballCenter) * CFrame.Angles(math.rad(45), 0, 0), rgb(200, 210, 228), mirrorBall)
+		s:box("DiscoBall", Vector3.new(1.05, 0.7, 1.05), ballCenter, rgb(230, 236, 246), mirrorBall)
+		for index, color in { rgb(255, 80, 200), rgb(90, 240, 255), rgb(255, 240, 70), rgb(140, 255, 120), rgb(255, 80, 200), rgb(90, 240, 255) } do
+			local angle = index / 6 * math.pi * 2
+			local tile = ballCenter + Vector3.new(math.cos(angle) * 0.5, ((index % 3) - 1) * 0.22, math.sin(angle) * 0.5)
+			s:box("DiscoTile", Vector3.new(0.18, 0.18, 0.18), CFrame.lookAt(tile, ballCenter), color, { material = Enum.Material.Neon })
+		end
+		s:emit("Disco", Vector3.new(0, 6.95, -1.55), "sparkle", {
+			color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 80, 200)),
+				ColorSequenceKeypoint.new(0.5, rgb(90, 240, 255)),
+				ColorSequenceKeypoint.new(1, rgb(255, 240, 70)),
+			}),
+			rate = 8,
+			size = 0.4,
+		})
+	end)
+	s:group("Tail", function()
+		Anatomy.tail(s, { Vector3.new(0, 3.4, 1.7), Vector3.new(0, 3.6, 2.1) }, { 0.6, 0.55 }, wool)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.22, -1.6), 1.3, { "Head", "Tuft" })
+	s:socket("Wings", Vector3.new(0.85, 3.2, -0.2), 3.2)
+	s:socket("Tail", Vector3.new(0, 3.4, 1.7), 1.9)
+	s:socket("Back", Vector3.new(0, 3.83, 0.3), 3.2, { "Body", "Blanket", "BlanketStripe", "Wool" })
+	s:socket("Aura", Vector3.new(0, 3, 0), 3.2)
 end
 
 return table.freeze(Epic)

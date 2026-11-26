@@ -66,21 +66,33 @@ function Celestial.StarPegasus(s)
 	s:box("Forelock", Vector3.new(0.9, 0.5, 0.5), Vector3.new(0, 6.42, -2.75), mane[1])
 
 	-- Wings with blue tips.
-	s:mirror(function(side)
-		Anatomy.featherWing(s, side, Vector3.new(side * 0.7, 4.0, -0.4), 3.6, 2.3, wing, { lift = 40, sweep = 12 })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.featherWing(s, side, Vector3.new(side * 0.7, 4.0, -0.4), 3.6, 2.3, wing, { lift = 40, sweep = 12 })
+		end)
 	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 4, 2),
-		Vector3.new(0, 4, 2.7),
-		Vector3.new(0, 3.4, 3.2),
-		Vector3.new(0, 2.6, 3.4),
-		Vector3.new(0, 1.8, 3.3),
-	}, { 0.6, 0.8, 0.8, 0.7, 0.5 }, mane)
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 4, 2),
+			Vector3.new(0, 4, 2.7),
+			Vector3.new(0, 3.4, 3.2),
+			Vector3.new(0, 2.6, 3.4),
+			Vector3.new(0, 1.8, 3.3),
+		}, { 0.6, 0.8, 0.8, 0.7, 0.5 }, mane)
+	end)
 
-	s:emit("Stars", Vector3.new(0, 4.5, 0), "stars", { color = STAR, rate = 6, size = 0.6 })
-	s:emit("Sparkles", Vector3.new(0, 4, 2.5), "sparkle", { color = rgb(170, 200, 255), rate = 6, size = 0.4 })
-	s:light(Vector3.new(0, 6.2, -3.2), rgb(200, 190, 255), 9, 1.2)
+	s:group("Aura", function()
+		s:emit("Stars", Vector3.new(0, 4.5, 0), "stars", { color = STAR, rate = 6, size = 0.6 })
+		s:emit("Sparkles", Vector3.new(0, 4, 2.5), "sparkle", { color = rgb(170, 200, 255), rate = 6, size = 0.4 })
+		s:light(Vector3.new(0, 6.2, -3.2), rgb(200, 190, 255), 9, 1.2)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.35, -2.3), 1.5, { "Head", "Forelock", "Mane" })
+	s:socket("Wings", Vector3.new(0.7, 4, -0.4), 3.8)
+	s:socket("Tail", Vector3.new(0, 4, 2), 2)
+	s:socket("Back", Vector3.new(0, 4.4, 0.4), 3.8)
+	s:socket("Aura", Vector3.new(0, 3.8, 0), 3.8)
 end
 
 function Celestial.AstroCorgi(s)
@@ -99,12 +111,18 @@ function Celestial.AstroCorgi(s)
 	s:roundBox("Body", Vector3.new(2.2, 1.6, 3.4), Vector3.new(0, 1.95, 0.3), fur, 0.3)
 	s:box("Chest", Vector3.new(1.6, 1.3, 0.4), Vector3.new(0, 1.9, -1.4), white)
 	s:box("Bum", Vector3.new(1.4, 1, 0.3), Vector3.new(0, 1.9, 2.05), white)
-	s:box("TailStub", Vector3.new(0.5, 0.4, 0.4), Vector3.new(0, 2.5, 2.2), fur)
+	s:group("Tail", function()
+		s:box("TailStub", Vector3.new(0.5, 0.4, 0.4), Vector3.new(0, 2.5, 2.2), fur)
+	end)
 
 	-- Oxygen tank on the back.
-	s:roundBox("Tank", Vector3.new(1.3, 1, 1.6), Vector3.new(0, 3.1, 0.6), suit, 0.15)
-	s:box("TankStripe", Vector3.new(1.34, 0.22, 1.64), Vector3.new(0, 3.15, 0.6), accent, NEON)
-	s:beam("Hose", Vector3.new(0, 3.1, -0.2), Vector3.new(0, 2.6, -0.85), 0.22, rgb(150, 160, 180))
+	s:group("Back", function()
+		s:piece(function()
+			s:roundBox("Tank", Vector3.new(1.3, 1, 1.6), Vector3.new(0, 3.1, 0.6), suit, 0.15)
+			s:box("TankStripe", Vector3.new(1.34, 0.22, 1.64), Vector3.new(0, 3.15, 0.6), accent, NEON)
+			s:beam("Hose", Vector3.new(0, 3.1, -0.2), Vector3.new(0, 2.6, -0.85), 0.22, rgb(150, 160, 180))
+		end)
+	end)
 
 	-- Head with a white blaze and big ears.
 	s:roundBox("Head", Vector3.new(1.9, 1.7, 1.6), Vector3.new(0, 3.3, -1.5), fur, 0.3)
@@ -119,11 +137,23 @@ function Celestial.AstroCorgi(s)
 	-- Bubble helmet with a collar and an antenna.
 	s:box("Helmet", Vector3.new(2.6, 2.9, 2.4), Vector3.new(0, 3.65, -1.55), glass, { transparency = 0.7, reflectance = 0.1, castShadow = false })
 	s:box("Collar", Vector3.new(2.7, 0.35, 2.5), Vector3.new(0, 2.25, -1.55), suit)
-	s:box("Antenna", Vector3.new(0.12, 0.7, 0.12), Vector3.new(0.7, 5.45, -1.55), rgb(150, 160, 180))
-	s:box("AntennaTip", Vector3.new(0.3, 0.3, 0.3), Vector3.new(0.7, 5.9, -1.55), accent, NEON)
+	s:group("Headgear", function()
+		s:piece(function()
+			s:box("Antenna", Vector3.new(0.12, 0.7, 0.12), Vector3.new(0.7, 5.45, -1.55), rgb(150, 160, 180))
+			s:box("AntennaTip", Vector3.new(0.3, 0.3, 0.3), Vector3.new(0.7, 5.9, -1.55), accent, NEON)
+		end)
+		s:light(Vector3.new(0.7, 5.9, -1.55), accent, 8, 1)
+	end)
 
-	s:emit("Stars", Vector3.new(0, 3.5, 0), "stars", { color = STAR, rate = 5, size = 0.5 })
-	s:light(Vector3.new(0.7, 5.9, -1.55), accent, 8, 1)
+	s:group("Aura", function()
+		s:emit("Stars", Vector3.new(0, 3.5, 0), "stars", { color = STAR, rate = 5, size = 0.5 })
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.1, -1.55), 1.9, { "Helmet" })
+	s:socket("Wings", Vector3.new(0.85, 2.3, 0), 3.4)
+	s:socket("Tail", Vector3.new(0, 2.5, 2), 1.6)
+	s:socket("Back", Vector3.new(0, 2.75, 0.6), 3.4)
+	s:socket("Aura", Vector3.new(0, 2.2, 0.3), 3.4)
 end
 
 function Celestial.SolarLion(s)
@@ -160,16 +190,26 @@ function Celestial.SolarLion(s)
 	Anatomy.roundEars(s, Vector3.new(0, 5.55, -2.25), 1.7, 0.62, fur, mane)
 	s:box("SunMark", Vector3.new(0.4, 0.4, 0.08), CFrame.new(0, 5.25, -3.37) * CFrame.Angles(0, 0, math.rad(45)), ray, NEON)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.4, 2.1),
-		Vector3.new(0, 3.5, 3),
-		Vector3.new(0, 4.1, 3.6),
-		Vector3.new(0, 4.8, 3.8),
-	}, { 0.38, 0.34, 0.32, 0.3 }, fur, { size = Vector3.new(0.8, 0.8, 0.85), color = ray, material = Enum.Material.Neon })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.4, 2.1),
+			Vector3.new(0, 3.5, 3),
+			Vector3.new(0, 4.1, 3.6),
+			Vector3.new(0, 4.8, 3.8),
+		}, { 0.38, 0.34, 0.32, 0.3 }, fur, { size = Vector3.new(0.8, 0.8, 0.85), color = ray, material = Enum.Material.Neon })
+	end)
 
-	s:emit("Flares", Vector3.new(0, 4.4, -1.6), "fire", { color = ColorSequence.new(rgb(255, 240, 120), rgb(255, 120, 30)), rate = 10, size = 1.2, spread = 180 })
-	s:emit("Sparkles", Vector3.new(0, 4.5, 0), "sparkle", { color = ray, rate = 6 })
-	s:light(Vector3.new(0, 4.5, -2.5), rgb(255, 190, 80), 12, 1.8)
+	s:group("Aura", function()
+		s:emit("Flares", Vector3.new(0, 4.4, -1.6), "fire", { color = ColorSequence.new(rgb(255, 240, 120), rgb(255, 120, 30)), rate = 10, size = 1.2, spread = 180 })
+		s:emit("Sparkles", Vector3.new(0, 4.5, 0), "sparkle", { color = ray, rate = 6 })
+		s:light(Vector3.new(0, 4.5, -2.5), rgb(255, 190, 80), 12, 1.8)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 5.55, -2.4), 2.3, { "Head", "Mane" })
+	s:socket("Wings", Vector3.new(1.15, 3.7, -0.4), 4)
+	s:socket("Tail", Vector3.new(0, 3.4, 2.1), 2.3)
+	s:socket("Back", Vector3.new(0, 3.9, 0.6), 4)
+	s:socket("Aura", Vector3.new(0, 3.5, 0), 4)
 end
 
 function Celestial.MeteorAnkylo(s)
@@ -202,9 +242,13 @@ function Celestial.MeteorAnkylo(s)
 
 	-- Head with a rock cap.
 	s:roundBox("Head", Vector3.new(2, 1.5, 1.6), Vector3.new(0, 2.9, -2.6), skin, 0.25)
-	s:box("Cap", Vector3.new(2.2, 0.45, 1.5), Vector3.new(0, 3.8, -2.55), rock)
-	s:mirror(function(side)
-		s:box("Horn", Vector3.new(0.4, 0.4, 0.5), Vector3.new(side * 1.05, 3.85, -1.95), rockLight)
+	s:group("Headgear", function()
+		s:piece(function()
+			s:box("Cap", Vector3.new(2.2, 0.45, 1.5), Vector3.new(0, 3.8, -2.55), rock)
+			s:mirror(function(side)
+				s:box("Horn", Vector3.new(0.4, 0.4, 0.5), Vector3.new(side * 1.05, 3.85, -1.95), rockLight)
+			end)
+		end)
 	end)
 	s:box("Beak", Vector3.new(1.2, 0.55, 0.35), Vector3.new(0, 2.5, -3.5), skinLight)
 	Anatomy.smile(s, Vector3.new(0, 2.38, -3.69), 0.4, DARK)
@@ -212,19 +256,29 @@ function Celestial.MeteorAnkylo(s)
 	Anatomy.blush(s, Vector3.new(0, 2.7, -3.41), 1.6)
 
 	-- Tail ending in a burning meteor club.
-	local tailAnim = { kind = "Tail", hinge = Vector3.new(0, 3, 2.4) }
-	Anatomy.tail(s, {
-		Vector3.new(0, 3, 2.4),
-		Vector3.new(0, 2.8, 3.7),
-		Vector3.new(0, 2.7, 4.9),
-	}, { 1.1, 0.8, 0.6 }, skin)
-	s:roundBox("Club", Vector3.new(1.7, 1.2, 1.4), Vector3.new(0, 2.7, 5.5), rock, 0.2, { anim = tailAnim })
-	s:box("ClubCrack", Vector3.new(1.74, 0.14, 0.14), Vector3.new(0, 2.8, 5.5), lava, { material = Enum.Material.Neon, anim = tailAnim })
-	s:box("ClubCrack", Vector3.new(0.14, 1.24, 0.14), Vector3.new(0.3, 2.7, 5.5), lava, { material = Enum.Material.Neon, anim = tailAnim })
-	s:emit("Meteor", Vector3.new(0, 3.1, 5.6), "fire", { color = ColorSequence.new(rgb(255, 220, 90), rgb(255, 80, 20)), rate = 14, size = 1 })
+	s:group("Tail", function()
+		local tailAnim = { kind = "Tail", hinge = Vector3.new(0, 3, 2.4) }
+		Anatomy.tail(s, {
+			Vector3.new(0, 3, 2.4),
+			Vector3.new(0, 2.8, 3.7),
+			Vector3.new(0, 2.7, 4.9),
+		}, { 1.1, 0.8, 0.6 }, skin)
+		s:roundBox("Club", Vector3.new(1.7, 1.2, 1.4), Vector3.new(0, 2.7, 5.5), rock, 0.2, { anim = tailAnim })
+		s:box("ClubCrack", Vector3.new(1.74, 0.14, 0.14), Vector3.new(0, 2.8, 5.5), lava, { material = Enum.Material.Neon, anim = tailAnim })
+		s:box("ClubCrack", Vector3.new(0.14, 1.24, 0.14), Vector3.new(0.3, 2.7, 5.5), lava, { material = Enum.Material.Neon, anim = tailAnim })
+		s:emit("Meteor", Vector3.new(0, 3.1, 5.6), "fire", { color = ColorSequence.new(rgb(255, 220, 90), rgb(255, 80, 20)), rate = 14, size = 1 })
+	end)
 
-	s:emit("Embers", Vector3.new(0, 4.8, 0.3), "sparkle", { color = lava, rate = 6, size = 0.4 })
-	s:light(Vector3.new(0, 5, 0.3), lava, 10, 1.3)
+	s:group("Aura", function()
+		s:emit("Embers", Vector3.new(0, 4.8, 0.3), "sparkle", { color = lava, rate = 6, size = 0.4 })
+		s:light(Vector3.new(0, 5, 0.3), lava, 10, 1.3)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 3.65, -2.6), 2, { "Head" })
+	s:socket("Wings", Vector3.new(1.4, 3.5, -0.3), 4.6)
+	s:socket("Tail", Vector3.new(0, 3, 2.4), 2.2)
+	s:socket("Back", Vector3.new(0, 4.65, 0.3), 4.6, { "Shell", "Crack" })
+	s:socket("Aura", Vector3.new(0, 3.5, 0.3), 4.6)
 end
 
 function Celestial.CosmicWhale(s)
@@ -265,10 +319,19 @@ function Celestial.CosmicWhale(s)
 	end)
 
 	-- A spout of stars from the blowhole.
-	s:box("Blowhole", Vector3.new(0.5, 0.1, 0.3), Vector3.new(0, y + 1.52, -1.8), skinDark)
-	s:emit("Spout", Vector3.new(0, y + 1.6, -1.8), "stars", { color = STAR, rate = 8, size = 0.7, spread = 25, speed = NumberRange.new(3, 4) })
-	s:emit("Sparkles", Vector3.new(0, y, 0), "sparkle", { color = nebula, rate = 5 })
-	s:light(Vector3.new(0, y + 1, 0), rgb(160, 140, 255), 12, 1.2)
+	s:group("Back", function()
+		s:box("Blowhole", Vector3.new(0.5, 0.1, 0.3), Vector3.new(0, y + 1.52, -1.8), skinDark)
+		s:emit("Spout", Vector3.new(0, y + 1.6, -1.8), "stars", { color = STAR, rate = 8, size = 0.7, spread = 25, speed = NumberRange.new(3, 4) })
+	end)
+	s:group("Aura", function()
+		s:emit("Sparkles", Vector3.new(0, y, 0), "sparkle", { color = nebula, rate = 5 })
+		s:light(Vector3.new(0, y + 1, 0), rgb(160, 140, 255), 12, 1.2)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 1.35, -2.7), 3.2, { "Head", "Body" })
+	s:socket("Wings", Vector3.new(1.5, y + 0.3, -0.3), 5.2)
+	s:socket("Back", Vector3.new(0, y + 1.5, 0.3), 5.2)
+	s:socket("Aura", Vector3.new(0, y, 0.3), 5.2)
 end
 
 function Celestial.MoonRabbit(s)
@@ -297,7 +360,9 @@ function Celestial.MoonRabbit(s)
 		s:box("HindFoot", Vector3.new(0.65, 0.5, 1.4), Vector3.new(side * 0.85, 1.65, 0.0), fur)
 		s:box("FrontPaw", Vector3.new(0.5, 0.45, 0.6), Vector3.new(side * 0.45, 1.75, -0.9), fur)
 	end)
-	s:box("Tail", Vector3.new(0.7, 0.7, 0.5), Vector3.new(0, 2.0, 1.35), fur)
+	s:group("Tail", function()
+		s:box("Tail", Vector3.new(0.7, 0.7, 0.5), Vector3.new(0, 2.0, 1.35), fur)
+	end)
 
 	s:roundBox("Head", Vector3.new(1.9, 1.7, 1.7), Vector3.new(0, 4.2, -0.3), fur, 0.3)
 	s:box("Muzzle", Vector3.new(0.8, 0.5, 0.3), Vector3.new(0, 3.85, -1.2), furShade)
@@ -317,8 +382,15 @@ function Celestial.MoonRabbit(s)
 		s:box("EarTip", Vector3.new(0.55, 0.3, 0.37), frame * CFrame.new(0, 0.85, 0), rgb(190, 200, 255))
 	end)
 
-	s:emit("Stars", Vector3.new(0, 4, 0), "stars", { color = STAR, rate = 5, size = 0.5 })
+	s:group("Aura", function()
+		s:emit("Stars", Vector3.new(0, 4, 0), "stars", { color = STAR, rate = 5, size = 0.5 })
+	end)
 	s:light(Vector3.new(0, 1.5, 0.2), moon, 10, 1.4)
+
+	s:socket("Headgear", Vector3.new(0, 5.05, -0.3), 1.9)
+	s:socket("Wings", Vector3.new(0.8, 2.8, 0.5), 2)
+	s:socket("Tail", Vector3.new(0, 2, 1.15), 2)
+	s:socket("Aura", Vector3.new(0, 3, 0.2), 2)
 end
 
 return table.freeze(Celestial)

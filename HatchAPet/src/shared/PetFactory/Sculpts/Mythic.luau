@@ -51,14 +51,20 @@ function Mythic.ThunderBison(s)
 	Anatomy.blush(s, Vector3.new(0, 3.65, -3.52), 1.75)
 
 	-- Curved horns with electric tips.
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:piece(function()
+				s:chain("Horn", {
+					Vector3.new(side * 0.95, 4.4, -2.7),
+					Vector3.new(side * 1.65, 4.55, -2.75),
+					Vector3.new(side * 2.0, 5.1, -2.85),
+					Vector3.new(side * 1.85, 5.7, -2.95),
+				}, { 0.5, 0.42, 0.32, 0.22 }, horn)
+				s:box("HornTip", Vector3.new(0.22, 0.4, 0.22), Vector3.new(side * 1.8, 5.95, -2.97), spark, NEON)
+			end)
+		end)
+	end)
 	s:mirror(function(side)
-		s:chain("Horn", {
-			Vector3.new(side * 0.95, 4.4, -2.7),
-			Vector3.new(side * 1.65, 4.55, -2.75),
-			Vector3.new(side * 2.0, 5.1, -2.85),
-			Vector3.new(side * 1.85, 5.7, -2.95),
-		}, { 0.5, 0.42, 0.32, 0.22 }, horn)
-		s:box("HornTip", Vector3.new(0.22, 0.4, 0.22), Vector3.new(side * 1.8, 5.95, -2.97), spark, NEON)
 		s:roundBox("Ear", Vector3.new(0.5, 0.35, 0.4), Vector3.new(side * 1.2, 4.05, -2.4), fur, 0.08)
 	end)
 
@@ -73,15 +79,25 @@ function Mythic.ThunderBison(s)
 		}, { Vector2.new(0.08, 0.4), Vector2.new(0.08, 0.4), Vector2.new(0.08, 0.34), Vector2.new(0.08, 0.18) }, bolt, NEON)
 	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.7, 2.7),
-		Vector3.new(0, 3.2, 3.1),
-		Vector3.new(0, 2.6, 3.2),
-	}, { 0.3, 0.26, 0.24 }, fur, { size = Vector3.new(0.5, 0.7, 0.5), color = spark, material = Enum.Material.Neon })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.7, 2.7),
+			Vector3.new(0, 3.2, 3.1),
+			Vector3.new(0, 2.6, 3.2),
+		}, { 0.3, 0.26, 0.24 }, fur, { size = Vector3.new(0.5, 0.7, 0.5), color = spark, material = Enum.Material.Neon })
+	end)
 
-	s:emit("Sparks", Vector3.new(0, 5, -0.5), "sparkle", { color = spark, rate = 9, size = 0.5 })
-	s:emit("Bolts", Vector3.new(0, 5.8, -0.6), "stars", { color = bolt, rate = 3, size = 0.6 })
-	s:light(Vector3.new(0, 5, -1), spark, 10, 1.4)
+	s:group("Aura", function()
+		s:emit("Sparks", Vector3.new(0, 5, -0.5), "sparkle", { color = spark, rate = 9, size = 0.5 })
+		s:emit("Bolts", Vector3.new(0, 5.8, -0.6), "stars", { color = bolt, rate = 3, size = 0.6 })
+		s:light(Vector3.new(0, 5, -1), spark, 10, 1.4)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 4.65, -2.7), 2.2, { "Head", "Fringe" })
+	s:socket("Wings", Vector3.new(1.3, 4.3, 0.2), 4.4)
+	s:socket("Tail", Vector3.new(0, 3.7, 2.6), 2.3)
+	s:socket("Back", Vector3.new(0, 6.1, -0.6), 4.4, { "Body", "Hump" })
+	s:socket("Aura", Vector3.new(0, 4, 0), 4.4)
 end
 
 function Mythic.Kraken(s)
@@ -133,8 +149,14 @@ function Mythic.Kraken(s)
 		end
 	end
 
-	s:emit("Bubbles", Vector3.new(0, y + 2, 0.3), "sparkle", { color = rgb(170, 225, 255), rate = 5, size = 0.45 })
-	s:light(Vector3.new(0, y + 1, -1.2), glow, 9, 1.2)
+	s:group("Aura", function()
+		s:emit("Bubbles", Vector3.new(0, y + 2, 0.3), "sparkle", { color = rgb(170, 225, 255), rate = 5, size = 0.45 })
+		s:light(Vector3.new(0, y + 1, -1.2), glow, 9, 1.2)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, y + 3.15, 0.6), 2.4, { "Mantle" })
+	s:socket("Wings", Vector3.new(1.3, y + 1, 0.6), 3)
+	s:socket("Aura", Vector3.new(0, y + 0.7, 0.4), 3)
 end
 
 function Mythic.Griffin(s)
@@ -172,19 +194,31 @@ function Mythic.Griffin(s)
 	Anatomy.blush(s, Vector3.new(0, 5.12, -2.96), 1.4)
 
 	-- Big feathered wings.
-	s:mirror(function(side)
-		Anatomy.featherWing(s, side, Vector3.new(side * 1.0, 4.2, -0.3), 3.8, 2.5, { wingA, wingB, wingC }, { lift = 35, sweep = 14 })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.featherWing(s, side, Vector3.new(side * 1.0, 4.2, -0.3), 3.8, 2.5, { wingA, wingB, wingC }, { lift = 35, sweep = 14 })
+		end)
 	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.5, 2.4),
-		Vector3.new(0, 3.7, 3.3),
-		Vector3.new(0, 4.3, 3.9),
-		Vector3.new(0, 5, 4.05),
-	}, { 0.36, 0.32, 0.3, 0.28 }, fur, { size = Vector3.new(0.75, 0.85, 0.75), color = wingB })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.5, 2.4),
+			Vector3.new(0, 3.7, 3.3),
+			Vector3.new(0, 4.3, 3.9),
+			Vector3.new(0, 5, 4.05),
+		}, { 0.36, 0.32, 0.3, 0.28 }, fur, { size = Vector3.new(0.75, 0.85, 0.75), color = wingB })
+	end)
 
-	s:emit("Feathers", Vector3.new(0, 4.6, 0), "sparkle", { color = rgb(255, 230, 150), rate = 6, size = 0.45 })
-	s:light(Vector3.new(0, 5.5, -2), gold, 8, 1)
+	s:group("Aura", function()
+		s:emit("Feathers", Vector3.new(0, 4.6, 0), "sparkle", { color = rgb(255, 230, 150), rate = 6, size = 0.45 })
+		s:light(Vector3.new(0, 5.5, -2), gold, 8, 1)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.15, -2.05), 1.8)
+	s:socket("Wings", Vector3.new(1, 4.2, -0.3), 4)
+	s:socket("Tail", Vector3.new(0, 3.5, 2.4), 2.1)
+	s:socket("Back", Vector3.new(0, 4.1, 0.8), 4)
+	s:socket("Aura", Vector3.new(0, 3.5, 0), 4)
 end
 
 function Mythic.Spinosaurus(s)
@@ -222,30 +256,41 @@ function Mythic.Spinosaurus(s)
 	s:eyes({ center = Vector3.new(0, 5.7, -2.91), spacing = 1.0, size = Vector2.new(0.38, 0.5) })
 	Anatomy.blush(s, Vector3.new(0, 5.3, -2.91), 1.4)
 
-	-- The great sail: tall ribs in a sunset gradient.
-	local ribs = 9
-	for index = 1, ribs do
-		local t = (index - 1) / (ribs - 1)
-		local height = 0.8 + math.sin(t * math.pi) * 2.6
-		local z = -1.3 + t * 3.6
-		local baseY = 4.65 - t * 0.9
-		local color = sail[math.clamp(math.floor(height / 0.9) + 1, 1, #sail)]
-		s:box("Sail", Vector3.new(0.22, height, 0.46), Vector3.new(0, baseY + height / 2, z), color)
-		s:box("SailRib", Vector3.new(0.3, height + 0.1, 0.1), Vector3.new(0, baseY + height / 2 + 0.05, z - 0.24), rgb(140, 50, 60))
-	end
+	-- The great sail: tall ribs in a sunset gradient (each rib settles on its own when grafted).
+	s:group("Back", function()
+		local ribs = 9
+		for index = 1, ribs do
+			local t = (index - 1) / (ribs - 1)
+			local height = 0.8 + math.sin(t * math.pi) * 2.6
+			local z = -1.3 + t * 3.6
+			local baseY = 4.65 - t * 0.9
+			local color = sail[math.clamp(math.floor(height / 0.9) + 1, 1, #sail)]
+			s:piece(function()
+				s:box("Sail", Vector3.new(0.22, height, 0.46), Vector3.new(0, baseY + height / 2, z), color)
+				s:box("SailRib", Vector3.new(0.3, height + 0.1, 0.1), Vector3.new(0, baseY + height / 2 + 0.05, z - 0.24), rgb(140, 50, 60))
+			end)
+		end
+		s:emit("Spray", Vector3.new(0, 7, 0.5), "sparkle", { color = rgb(255, 190, 110), rate = 6, size = 0.45 })
+		s:light(Vector3.new(0, 6.5, 0.5), sail[2], 9, 1)
+	end)
 
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.3, 2.2),
-		Vector3.new(0, 2.9, 3.5),
-		Vector3.new(0, 2.6, 4.7),
-		Vector3.new(0, 2.6, 5.8),
-	}, { 1.5, 1.1, 0.75, 0.4 }, skin)
-	for index = 0, 3 do
-		s:box("TailFin", Vector3.new(0.16, 0.6 - index * 0.1, 0.8), Vector3.new(0, 3.6 - index * 0.25, 3.2 + index * 0.9), sail[2], { anim = { kind = "Tail", hinge = Vector3.new(0, 3.3, 2.2) } })
-	end
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.3, 2.2),
+			Vector3.new(0, 2.9, 3.5),
+			Vector3.new(0, 2.6, 4.7),
+			Vector3.new(0, 2.6, 5.8),
+		}, { 1.5, 1.1, 0.75, 0.4 }, skin)
+		for index = 0, 3 do
+			s:box("TailFin", Vector3.new(0.16, 0.6 - index * 0.1, 0.8), Vector3.new(0, 3.6 - index * 0.25, 3.2 + index * 0.9), sail[2], { anim = { kind = "Tail", hinge = Vector3.new(0, 3.3, 2.2) } })
+		end
+	end)
 
-	s:emit("Spray", Vector3.new(0, 7, 0.5), "sparkle", { color = rgb(255, 190, 110), rate = 6, size = 0.45 })
-	s:light(Vector3.new(0, 6.5, 0.5), sail[2], 9, 1)
+	s:socket("Headgear", Vector3.new(0, 6, -2), 1.7, { "Head", "Brow" })
+	s:socket("Wings", Vector3.new(1, 4.1, 0.1), 3.6)
+	s:socket("Tail", Vector3.new(0, 3.3, 2.2), 2.4)
+	s:socket("Back", Vector3.new(0, 4.66, 0.2), 3.6, { "Body", "Neck" })
+	s:socket("Aura", Vector3.new(0, 4, 0.3), 3.6)
 end
 
 function Mythic.Dragon(s)
@@ -277,38 +322,57 @@ function Mythic.Dragon(s)
 	s:mirror(function(side)
 		s:box("Nostril", Vector3.new(0.16, 0.12, 0.05), Vector3.new(side * 0.3, 5.3, -4.36), scaleDark)
 		s:box("Fang", Vector3.new(0.12, 0.2, 0.1), Vector3.new(side * 0.4, 4.52, -4.3), WHITE)
-		s:chain("Horn", {
-			Vector3.new(side * 0.6, 6.0, -2.3),
-			Vector3.new(side * 0.75, 6.6, -1.8),
-			Vector3.new(side * 0.8, 6.95, -1.1),
-		}, { 0.4, 0.28, 0.14 }, horn)
 		s:wedge("Frill", Vector3.new(0.15, 0.7, 0.8), CFrame.new(side * 1.0, 5.6, -2.2) * CFrame.Angles(0, 0, math.rad(side * -35)), membrane)
+	end)
+	s:group("Headgear", function()
+		s:mirror(function(side)
+			s:chain("Horn", {
+				Vector3.new(side * 0.6, 6.0, -2.3),
+				Vector3.new(side * 0.75, 6.6, -1.8),
+				Vector3.new(side * 0.8, 6.95, -1.1),
+			}, { 0.4, 0.28, 0.14 }, horn)
+		end)
 	end)
 	Anatomy.smile(s, Vector3.new(0, 4.82, -4.36), 0.36, scaleDark)
 	s:eyes({ center = Vector3.new(0, 5.72, -3.51), spacing = 1.05, size = Vector2.new(0.4, 0.52), color = rgb(90, 20, 120) })
 	Anatomy.blush(s, Vector3.new(0, 5.25, -3.51), 1.55)
 
 	-- Spikes down the back.
-	for index = 0, 6 do
-		s:roundBox("Spike", Vector3.new(0.25, 0.55 - index * 0.04, 0.5), Vector3.new(0, 4.3 - index * 0.12, -0.9 + index * 0.6), belly, 0.06)
-	end
+	s:group("Back", function()
+		for index = 0, 6 do
+			s:roundBox("Spike", Vector3.new(0.25, 0.55 - index * 0.04, 0.5), Vector3.new(0, 4.3 - index * 0.12, -0.9 + index * 0.6), belly, 0.06)
+		end
+	end)
 
 	-- Bat wings.
-	s:mirror(function(side)
-		Anatomy.membraneWing(s, side, Vector3.new(side * 0.75, 3.75, -0.4), 4.4, 2.8, scaleDark, membrane, { lift = 30 })
+	s:group("Wings", function()
+		s:mirror(function(side)
+			Anatomy.membraneWing(s, side, Vector3.new(side * 0.75, 3.75, -0.4), 4.4, 2.8, scaleDark, membrane, { lift = 30 })
+		end)
 	end)
 
 	-- Long tail with a spade tip.
-	Anatomy.tail(s, {
-		Vector3.new(0, 3.2, 2.4),
-		Vector3.new(0, 2.8, 3.5),
-		Vector3.new(0, 2.7, 4.6),
-		Vector3.new(0, 3.1, 5.5),
-	}, { 0.9, 0.7, 0.5, 0.35 }, scale, { size = Vector3.new(1, 0.25, 1), color = membrane })
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 3.2, 2.4),
+			Vector3.new(0, 2.8, 3.5),
+			Vector3.new(0, 2.7, 4.6),
+			Vector3.new(0, 3.1, 5.5),
+		}, { 0.9, 0.7, 0.5, 0.35 }, scale, { size = Vector3.new(1, 0.25, 1), color = membrane })
+	end)
 
+	-- Magic breath stays with the dragon's own face.
 	s:emit("Magic", Vector3.new(0, 5, -4.3), "sparkle", { color = magic, rate = 8, size = 0.5, direction = Enum.NormalId.Front })
-	s:emit("Stars", Vector3.new(0, 5, 0), "stars", { color = magic, rate = 3, size = 0.6 })
-	s:light(Vector3.new(0, 5, -3), magic, 10, 1.3)
+	s:group("Aura", function()
+		s:emit("Stars", Vector3.new(0, 5, 0), "stars", { color = magic, rate = 3, size = 0.6 })
+		s:light(Vector3.new(0, 5, -3), magic, 10, 1.3)
+	end)
+
+	s:socket("Headgear", Vector3.new(0, 6.25, -2.6), 1.9)
+	s:socket("Wings", Vector3.new(0.75, 3.75, -0.4), 4.2)
+	s:socket("Tail", Vector3.new(0, 3.2, 2.4), 2.2)
+	s:socket("Back", Vector3.new(0, 4.1, 0.6), 4.2)
+	s:socket("Aura", Vector3.new(0, 3.5, 0.4), 4.2)
 end
 
 function Mythic.RocketCroc(s)
@@ -363,31 +427,42 @@ function Mythic.RocketCroc(s)
 	-- Twin rockets strapped to the back, flames pointing back and down.
 	s:box("Harness", Vector3.new(2.56, 0.3, 0.4), Vector3.new(0, 2.0, -0.5), leather)
 	s:box("Harness", Vector3.new(2.56, 0.3, 0.4), Vector3.new(0, 2.0, 1.1), leather)
-	s:roundBox("Pack", Vector3.new(1.6, 0.5, 1.8), Vector3.new(0, 3.0, 0.3), metal, 0.1)
-	s:mirror(function(side)
-		local rocket = CFrame.new(side * 0.72, 3.9, 0.55) * CFrame.Angles(math.rad(-35), 0, 0)
-		s:roundBox("Rocket", Vector3.new(0.85, 2, 0.85), rocket, metal, 0.12)
-		s:box("RocketStripe", Vector3.new(0.88, 0.3, 0.88), rocket * CFrame.new(0, 0.35, 0), red)
-		s:roundBox("RocketNose", Vector3.new(0.6, 0.45, 0.6), rocket * CFrame.new(0, 1.2, 0), red, 0.1)
-		s:box("RocketNose", Vector3.new(0.3, 0.25, 0.3), rocket * CFrame.new(0, 1.5, 0), red)
-		s:box("Nozzle", Vector3.new(0.6, 0.35, 0.6), rocket * CFrame.new(0, -1.15, 0), rgb(70, 72, 84))
-		s:wedge("RocketFin", Vector3.new(0.12, 0.6, 0.5), rocket * CFrame.new(side * 0.5, -0.65, 0), red)
-		s:emit("Thrust", rocket * CFrame.new(0, -1.35, 0), "fire", { color = ColorSequence.new(rgb(255, 240, 120), rgb(255, 90, 30)), rate = 16, size = 0.8, direction = Enum.NormalId.Bottom })
+	s:group("Back", function()
+		s:piece(function()
+			s:roundBox("Pack", Vector3.new(1.6, 0.5, 1.8), Vector3.new(0, 3.0, 0.3), metal, 0.1)
+			s:mirror(function(side)
+				local rocket = CFrame.new(side * 0.72, 3.9, 0.55) * CFrame.Angles(math.rad(-35), 0, 0)
+				s:roundBox("Rocket", Vector3.new(0.85, 2, 0.85), rocket, metal, 0.12)
+				s:box("RocketStripe", Vector3.new(0.88, 0.3, 0.88), rocket * CFrame.new(0, 0.35, 0), red)
+				s:roundBox("RocketNose", Vector3.new(0.6, 0.45, 0.6), rocket * CFrame.new(0, 1.2, 0), red, 0.1)
+				s:box("RocketNose", Vector3.new(0.3, 0.25, 0.3), rocket * CFrame.new(0, 1.5, 0), red)
+				s:box("Nozzle", Vector3.new(0.6, 0.35, 0.6), rocket * CFrame.new(0, -1.15, 0), rgb(70, 72, 84))
+				s:wedge("RocketFin", Vector3.new(0.12, 0.6, 0.5), rocket * CFrame.new(side * 0.5, -0.65, 0), red)
+				s:emit("Thrust", rocket * CFrame.new(0, -1.35, 0), "fire", { color = ColorSequence.new(rgb(255, 240, 120), rgb(255, 90, 30)), rate = 16, size = 0.8, direction = Enum.NormalId.Bottom })
+			end)
+		end)
+		s:emit("Smoke", Vector3.new(0, 2.6, 1.6), "smoke", { color = rgb(200, 200, 210), rate = 4, size = 0.9, direction = Enum.NormalId.Back })
+		s:light(Vector3.new(0, 2.6, 1.4), rgb(255, 150, 60), 9, 1.3)
 	end)
 
 	-- Long tail with a ridge.
-	Anatomy.tail(s, {
-		Vector3.new(0, 1.9, 2.3),
-		Vector3.new(0, 1.6, 3.5),
-		Vector3.new(0, 1.35, 4.6),
-		Vector3.new(0, 1.2, 5.5),
-	}, { Vector2.new(1.6, 1.2), Vector2.new(1.2, 0.95), Vector2.new(0.8, 0.7), Vector2.new(0.4, 0.4) }, skin)
-	for index = 0, 3 do
-		s:box("TailRidge", Vector3.new(0.2, 0.3, 0.45), Vector3.new(0, 2.4 - index * 0.3, 2.9 + index * 0.75), skinDark, { anim = { kind = "Tail", hinge = Vector3.new(0, 1.9, 2.3) } })
-	end
+	s:group("Tail", function()
+		Anatomy.tail(s, {
+			Vector3.new(0, 1.9, 2.3),
+			Vector3.new(0, 1.6, 3.5),
+			Vector3.new(0, 1.35, 4.6),
+			Vector3.new(0, 1.2, 5.5),
+		}, { Vector2.new(1.6, 1.2), Vector2.new(1.2, 0.95), Vector2.new(0.8, 0.7), Vector2.new(0.4, 0.4) }, skin)
+		for index = 0, 3 do
+			s:box("TailRidge", Vector3.new(0.2, 0.3, 0.45), Vector3.new(0, 2.4 - index * 0.3, 2.9 + index * 0.75), skinDark, { anim = { kind = "Tail", hinge = Vector3.new(0, 1.9, 2.3) } })
+		end
+	end)
 
-	s:emit("Smoke", Vector3.new(0, 2.6, 1.6), "smoke", { color = rgb(200, 200, 210), rate = 4, size = 0.9, direction = Enum.NormalId.Back })
-	s:light(Vector3.new(0, 2.6, 1.4), rgb(255, 150, 60), 9, 1.3)
+	s:socket("Headgear", Vector3.new(0, 3, -2.4), 2.1, { "Head", "EyeBump", "GoggleStrap", "Goggle" })
+	s:socket("Wings", Vector3.new(1, 2.3, -0.2), 4.4)
+	s:socket("Tail", Vector3.new(0, 1.9, 2.3), 1.6)
+	s:socket("Back", Vector3.new(0, 2.75, 0.3), 4.4, { "Body", "Scute", "Harness" })
+	s:socket("Aura", Vector3.new(0, 2.2, 0.3), 4.4)
 end
 
 return table.freeze(Mythic)
