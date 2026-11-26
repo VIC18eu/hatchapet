@@ -16,7 +16,8 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local NumberFormat = require(Shared.Util.NumberFormat)
 
-local GLOBAL_STORE_NAME = "Leaderboard_Income_v1"
+-- v2: fresh board after the rarity rework progress reset (DataService).
+local GLOBAL_STORE_NAME = "Leaderboard_Income_v2"
 local GLOBAL_BOARD_NAME = "LeaderboardGlobal"
 local SERVER_BOARD_NAME = "LeaderboardServer"
 local GLOBAL_UPDATE_INTERVAL_SECONDS = 120

@@ -10,6 +10,11 @@
 	  - leaving / shutting down saves and releases the lock in the same write;
 	  - a lock not refreshed for SESSION_LOCK_TIMEOUT_SECONDS belongs to a dead server
 	    and can be taken over.
+
+	Progress resets: raising PROGRESS_RESET_VERSION wipes every profile's progress the next
+	time it is loaded or edited (used after economy / rarity reworks). Purchases survive:
+	game passes are read from Roblox, and KEPT_ON_RESET keeps the receipts and the
+	Crystal Mine plus a few preferences.
 ]]
 
 local DataStoreService = game:GetService("DataStoreService")
@@ -27,6 +32,9 @@ local KEY_PREFIX = "Player_"
 local MAX_ATTEMPTS = 4
 local AUTOSAVE_INTERVAL_SECONDS = 60
 local SCHEMA_VERSION = 1
+-- 1: rarity ladder rework (10 tiers, new economy).
+local PROGRESS_RESET_VERSION = 1
+local KEPT_ON_RESET = { "processedReceipts", "crystalMine", "tutorialCompleted", "spinSettings" }
 -- Autosaves refresh the lock every minute, so a lock older than this is abandoned.
 local SESSION_LOCK_TIMEOUT_SECONDS = 180
 local LOCK_RETRY_SECONDS = 3
@@ -57,6 +65,7 @@ local function createDefaultData()
 	end
 	return {
 		schemaVersion = SCHEMA_VERSION,
+		progressResetVersion = PROGRESS_RESET_VERSION,
 		money = Economy.STARTING_MONEY,
 		crystals = Crystals.STARTING_CRYSTALS, -- premium currency, never tradeable
 		totalEarned = 0,
@@ -125,6 +134,29 @@ local function ensureStarterIncubators(data)
 	for number = 1, math.max(Economy.INCUBATOR_START_COUNT, data.incubatorCount) do
 		data.unlockedIncubators[tostring(number)] = true
 	end
+end
+
+--[[
+	Replaces outdated progress with a fresh profile, in place, keeping KEPT_ON_RESET and
+	the session lock. Must run before reconcile (which would stamp the current version).
+]]
+local function resetProgressIfOutdated(data): boolean
+	local version = if type(data.progressResetVersion) == "number" then data.progressResetVersion else 0
+	if version >= PROGRESS_RESET_VERSION then
+		return false
+	end
+	local fresh = createDefaultData()
+	for _, key in KEPT_ON_RESET do
+		if data[key] ~= nil then
+			fresh[key] = data[key]
+		end
+	end
+	fresh.session = data.session
+	table.clear(data)
+	for key, value in fresh do
+		data[key] = value
+	end
+	return true
 end
 
 local function getKey(player: Player): string
@@ -257,6 +289,9 @@ function DataService.load(player: Player): any?
 		readOnlyPlayers[player] = true
 	end
 
+	if resetProgressIfOutdated(data) then
+		print(`[DataService] Reset {player.Name}'s progress (reset version {PROGRESS_RESET_VERSION}).`)
+	end
 	reconcile(data, createDefaultData())
 	ensureStarterIncubators(data)
 	if not player.Parent then
@@ -363,6 +398,7 @@ function DataService.updateOffline(userId: number, transform: (any) -> ()): (boo
 				return nil
 			end
 			local data = stored or createDefaultData()
+			resetProgressIfOutdated(data)
 			reconcile(data, createDefaultData())
 			transform(data)
 			return data
