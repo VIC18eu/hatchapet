@@ -212,8 +212,35 @@ local function getAnimationKind(partName: string): AnimationKind?
 	return nil
 end
 
+-- Sculpted parts carry their own hinge (model space, before the pet's size scaling).
+local function getSculptedAnimation(model: Model, part: BasePart, pivot: CFrame): AnimatedPart?
+	local kind = part:GetAttribute("AnimKind")
+	local hinge = part:GetAttribute("AnimHinge")
+	if type(kind) ~= "string" or typeof(hinge) ~= "Vector3" then
+		return nil
+	end
+	local side = part:GetAttribute("AnimSide")
+	return {
+		part = part,
+		kind = kind :: AnimationKind,
+		offset = pivot:ToObjectSpace(part.CFrame),
+		hinge = hinge * model:GetScale(),
+		side = if type(side) == "number" then side else 1,
+	}
+end
+
 -- Finds the swinging parts of a voxel pet and the hinge each one turns around.
 local function collectAnimatedParts(model: Model, pivot: CFrame): { AnimatedPart }
+	if model:GetAttribute("Sculpted") == true then
+		local animatedParts = {}
+		for _, part in model:GetChildren() do
+			local animated = if part:IsA("BasePart") then getSculptedAnimation(model, part, pivot) else nil
+			if animated then
+				table.insert(animatedParts, animated)
+			end
+		end
+		return animatedParts
+	end
 	local body = model:FindFirstChild("Body")
 	if not body or not body:IsA("BasePart") then
 		return {} -- custom (non-voxel) models are not animated

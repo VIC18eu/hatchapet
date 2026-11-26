@@ -3,7 +3,11 @@
 
 	Lookup order:
 	  1. ReplicatedStorage.PetModels[petId] (hand-made or ForgeGUI-generated model)
-	  2. Procedural voxel model from PetAppearances
+	  2. Hand-sculpted voxel model from Sculpts (Epic and above)
+	  3. Procedural voxel model from PetAppearances (archetype + features)
+
+	PetAppearances stays the source for fusions: sculpted species also keep an archetype
+	look there, which is what their fused offspring inherit.
 
 	So dropping a model named after a pet id into ReplicatedStorage.PetModels
 	replaces the voxel version everywhere (pen, index, spin, hatch reveal).
@@ -22,6 +26,8 @@ local PetArchetypes = require(script.PetArchetypes)
 local PetFeatures = require(script.PetFeatures)
 local PetInfo = require(script.Parent.PetInfo)
 local PetMath = require(script.Parent.PetMath)
+local Sculpt = require(script.Sculpt)
+local Sculpts = require(script.Sculpts)
 local Pets = require(script.Parent.Config.Pets)
 local Rarities = require(script.Parent.Config.Rarities)
 
@@ -139,6 +145,23 @@ local function cloneCustomModel(petId: string): Model?
 	return model
 end
 
+local function buildSculptedModel(petId: string): Model?
+	local sculptSpecies = Sculpts[petId]
+	if not sculptSpecies then
+		return nil
+	end
+	local model = Instance.new("Model")
+	createRoot(model)
+	local sculpt = Sculpt.new(model, PetAppearances[petId] and PetAppearances[petId].palette or {})
+	sculptSpecies(sculpt)
+	if math.abs(sculpt.scale - 1) > 0.001 then
+		model:ScaleTo(sculpt.scale)
+	end
+	model:SetAttribute("Floats", sculpt.isFloating)
+	model:SetAttribute("Sculpted", true)
+	return model
+end
+
 local function buildSpeciesVoxelModel(petId: string): Model
 	local appearance = PetAppearances[petId]
 	assert(appearance, `No appearance defined for pet {petId}`)
@@ -217,9 +240,10 @@ local function restOnGround(model: Model)
 end
 
 local function finishModel(model: Model, weight: number, modifiers: { [string]: boolean }, rarityColor: Color3)
+	-- Relative to the model's own scale (sculpts may already be scaled to their tier size).
 	local scale = PetMath.getVisualScale(weight)
 	if math.abs(scale - 1) > 0.01 then
-		model:ScaleTo(scale)
+		model:ScaleTo(model:GetScale() * scale)
 	end
 	ModifierEffects.apply(model, modifiers, rarityColor)
 end
@@ -229,7 +253,7 @@ function PetFactory.build(petId: string, options: BuildOptions?): Model
 	local weight = if options and options.weight then options.weight else 1
 	local modifiers = if options and options.modifiers then options.modifiers else {}
 
-	local model = cloneCustomModel(petId) or buildSpeciesVoxelModel(petId)
+	local model = cloneCustomModel(petId) or buildSculptedModel(petId) or buildSpeciesVoxelModel(petId)
 	model.Name = species.displayName
 	model:SetAttribute("PetId", petId)
 
