@@ -13,21 +13,34 @@
 
 ## Personagens
 - Mistura: animais, alguns dinossauros, brainrots e criaturas inventadas.
-- Estilo voxel/blocky, ~35 no lançamento (~5 por raridade, 2-3 GOD).
+- 57 espécies (6 por raridade de Comum a Mítico e Celestial, 5 Divinos, 4 GOD).
+- Estilo: até Super Raro são voxel/blocky fofos (`PetAppearances`); de Épico para cima cada
+  espécie tem um modelo esculpido à mão (`PetFactory/Sculpts`), maior e mais detalhado a
+  cada raridade (Épico 5-6 studs ... GOD 10-12 studs), com neon, partículas e luz nos topos.
 - Passeiam devagar pelo cercado.
 - Duplicados permitidos no cercado. Os que não estão no cercado ficam no inventário (sem venda/fusão na v1).
 - Peso por exemplar: 0.5x a 3x (maioria perto de 1x, grandes são raros). Afeta tamanho visual e $/s.
 
 ## Raridades
-| Raridade | Chance | $/s base (por espécie) | Incubação |
+Cada raridade tem a sua cor (cinzento, verde, azul, turquesa, roxo, dourado, vermelho,
+rosa, laranja e arco-íris); Celestial, Divino e GOD usam também um gradiente.
+
+| Raridade | Chance (sem sorte) | $/s base (por espécie) | Incubação |
 |---|---|---|---|
-| Comum | 55% | $1–8 | 30 s |
-| Incomum | 25% | $15–60 | 2 min |
-| Raro | 12% | $100–400 | 7 min |
-| Épico | 5% | $1K–5K | 20 min |
-| Lendário | 2.2% | $15K–60K | 30 min |
-| Mítico | 0.7% | $200K–800K | 45 min |
-| GOD | 0.1% | $3M–10M | 60 min |
+| Comum | 51% | $1–3 | 30 s |
+| Incomum | 28% | $5–12 | 90 s |
+| Raro | 13% | $25–60 | 4 min |
+| Super Raro | 5.6% | $120–300 | 10 min |
+| Épico | 1/75 | $600–1.5K | 25 min |
+| Lendário | 1/450 | $3.5K–8K | 50 min |
+| Mítico | 1/2.5K | $20K–45K | 90 min |
+| Celestial | 1/16K | $120K–280K | 3 h |
+| Divino | 1/82K | $700K–1.6M | 5 h |
+| GOD | 1/545K | $5M–12M | 8 h |
+
+Progressão alvo (jogo ativo): primeiro Épico ~1.5 h, Lendário ~3.5 h, Mítico ~8 h, Celestial
+1-2 dias; Divino e GOD são objetivos de longo prazo (e de trocas). A partir de Lendário a
+obtenção é anunciada ao servidor; GOD é uma festa.
 
 ## Modificadores (sorteados ao nascer, acumulam multiplicando)
 | Modifier | Chance | Mult. | Efeito |
@@ -70,7 +83,7 @@ Todos juntos: ×2000.
 
 ## Fusões (late game, loop infinito)
 - Máquina de fusão no centro do hub, partilhada; cada jogador vê a sua própria fusão nela.
-- Junta 2 pets (Lendário ou melhor, ou fusões) do cercado/inventário num pet novo:
+- Junta 2 pets (Super Raro ou melhor, ou fusões) do cercado/inventário num pet novo:
   aspeto misturado dos dois (corpo de um, cores e features dos dois), modifiers de ambos
   e chance de mutação (modifier novo). O resultado é mostrado antes de pagar.
 - Tier = maior tier dos pais + 1, sem limite. Rendimento = (rendimento base dos dois) ×

@@ -35,7 +35,8 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 
 ### Shared
 - `Config/` — **all tuning**: `Pets` (species + `categoryId`), `Categories`, `Traits`
-  (pet abilities), `Rarities`, `Modifiers`, `Economy`
+  (pet abilities), `Rarities` (10 tiers Common..GOD, each with its colour; the top three
+  also a `gradient`; rules use `Rarities.getOrder`), `Modifiers`, `Economy`
   (prices/curves/caps), `Products` (Robux), `Rewards` (quests, achievements, codes),
   `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`, `Spin` (DNA
   machine: skip protection, auto spin group id, default spin settings).
@@ -48,8 +49,15 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   anchors), `FeatureCatalog` (feature slots/compatibility, used by fusions),
   `ModifierEffects` (Shiny/Gold/Rainbow/Aura visuals), `ArchetypeProportions` (default sizes
   + safe ranges per body plan), `LookCodec` (appearance <-> DataStore-safe "look").
-  A Model named after a pet id in `ReplicatedStorage.PetModels` replaces the voxel version.
-  `PetFactory.build(petId)` for species, `PetFactory.buildPet(record)` for owned pets.
+  Model priority per species: `ReplicatedStorage.PetModels[petId]` > hand-sculpted model
+  (`Sculpts/<Tier>.luau`, Epic and above, built with the `Sculpt` toolkit + `Sculpts/Anatomy`
+  legs/ears/wings/tails) > voxel archetype. Sculpted species still need a `PetAppearances`
+  entry: fusions only use that look. Sculpt rules: keep the cute chunky style (one block
+  where one block reads fine; `roundBox` only bevels shapes >= 1 stud), grow size with the
+  tier (Epic ~5-6 studs ... GOD ~10-12), and **no floating parts** - every part must
+  touch the body (check by touching-part flood fill from the largest part in Studio and
+  screenshot new models). `PetFactory.build(petId)` for species, `buildPet(record)` for
+  owned pets.
 - `Remotes` — every RemoteFunction/RemoteEvent name is declared here (server creates them).
 - `Util/` — `NumberFormat`, `Signal`, `WeightedRandom`.
 
@@ -140,6 +148,7 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Hub centre: `Workspace.World.Hub.FusionMachine` (built by `FusionMachineBuilder`, added at
   runtime to saved maps that lack it; streams as Persistent). The client shows each
   player's own fusion in it (`FusionController`); the panel is `FusionPanel`.
+- Parents: Super Rare or better (`Fusion.MIN_RARITY_ORDER`) or fused pets.
 - Rules/tuning in `Config/Fusion.luau`; maths in `FusionGenetics` (deterministic, seeded
   by both uids, so the client preview equals the server result). Only mutations are
   random (rolled on collect). Tier = max(parent tiers) + 1, forever.
