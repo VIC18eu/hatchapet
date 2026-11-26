@@ -51,13 +51,19 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   + safe ranges per body plan), `LookCodec` (appearance <-> DataStore-safe "look").
   Model priority per species: `ReplicatedStorage.PetModels[petId]` > hand-sculpted model
   (`Sculpts/<Tier>.luau`, Epic and above, built with the `Sculpt` toolkit + `Sculpts/Anatomy`
-  legs/ears/wings/tails) > voxel archetype. Sculpted species still need a `PetAppearances`
-  entry: fusions only use that look. Sculpt rules: keep the cute chunky style (one block
+  legs/ears/wings/tails, built by `SculptBuilder`) > voxel archetype. Sculpted species still
+  need a `PetAppearances` entry (palette, and fusions with Super Rare voxel parents). Sculpt rules: keep the cute chunky style (one block
   where one block reads fine; `roundBox` only bevels shapes >= 1 stud), grow size with the
   tier (Epic ~5-6 studs ... GOD ~10-12), and **no floating parts** - every part must
   touch the body (check by touching-part flood fill from the largest part in Studio and
   screenshot new models). `PetFactory.build(petId)` for species, `buildPet(record)` for
   owned pets.
+  Fusion slots: every sculpt wraps its parts in `s:group(slot, ...)` (Headgear, Wings, Tail,
+  Back, Aura; `s:piece` splits a group into pieces that settle separately) and declares a
+  `s:socket(slot, position, size, surfaces?)` for every slot it can receive, even without
+  own parts (`getTemplate` asserts grouped slots have one). Size = head width (Headgear),
+  body height (Tail), body length (Wings/Back/Aura); the Wings socket is the right wing
+  root. `s:setCoat(color)` when the body colour is not a `Body`/`Mantle` part.
 - `Remotes` — every RemoteFunction/RemoteEvent name is declared here (server creates them).
 - `Util/` — `NumberFormat`, `Signal`, `WeightedRandom`.
 
@@ -157,8 +163,18 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   random (rolled on collect). Tier = max(parent tiers) + 1, forever.
 - Fused pets: `petId = "Fusion"` + `fusion = { name, tier, baseIncome, weightKg, look,
   parentNames, lineage }`. They store their own look, never their ancestry.
-- Looks combine slot by slot via `FeatureCatalog` (slot limits, archetype limits,
-  `needsFeet`, `hangBelowHead`, `requires`). When adding a PetFeature, register it there.
+- Sculpted parents (any Epic+ or sculpted fusion): look = host sculpt (dominant parent's)
+  + grafted slots from the other parent + optional coat colour, stored as
+  `{ kind = "sculpt", host, grafts = { [slot] = petId }, coat? }` (`LookCodec.encodeSculpt`).
+  `SculptBuilder.buildFusion` moves each graft from the donor socket to the host socket
+  (scaled by socket sizes): Headgear/Back pieces are squeezed over and settle onto the
+  socket surfaces (fallback: still host parts nearby), Wings/Tail are rigid (lifted off the
+  ground, slid in until they touch the body), coat shades are recoloured in HSV.
+  Genetics only pick grafts `SculptBuilder.canGraft` accepts (every piece fits) and always
+  show a body part of the other parent when possible (else its aura + coat).
+- Two voxel parents: looks combine slot by slot via `FeatureCatalog` (slot limits,
+  archetype limits, `needsFeet`, `hangBelowHead`, `requires`). When adding a PetFeature,
+  register it there.
 - **3 fusion slots** on the same machine (`Crystals.FUSION_SLOTS`): slot 1 free, slots 2
   and 3 bought in order with crystals or Robux (`FusionSlot2/3` products). Each slot has
   a colour; its orb ring (slot 1 = Ring2 middle, 2 = Ring1 bottom, 3 = Ring3 top) is grey
