@@ -109,7 +109,8 @@ local function showNextBanner()
 	end
 end
 
-local function showBanner(title: string, subtitle: string, color: Color3, isRainbow: boolean)
+-- `rarity` paints the banner in its colour or gradient; plain banners pass a colour.
+local function showBanner(title: string, subtitle: string, color: Color3, rarity: any?)
 	table.insert(bannerQueue, function()
 		local banner = Components.create("Frame", {
 			Size = UDim2.fromOffset(720, 96),
@@ -118,8 +119,8 @@ local function showBanner(title: string, subtitle: string, color: Color3, isRain
 			BackgroundColor3 = color,
 			Parent = screenGui,
 		}, { Components.corner(20), Components.stroke(4) })
-		if isRainbow then
-			Components.create("UIGradient", { Color = Theme.RAINBOW_SEQUENCE, Parent = banner })
+		if rarity then
+			Components.applyRarityFill(banner, rarity)
 		end
 		Components.adaptiveScale(banner)
 		Components.label({ Text = title, Size = UDim2.new(1, -24, 0, 52), Position = UDim2.fromOffset(12, 6), Parent = banner })
@@ -169,12 +170,12 @@ local function onAnnouncement(payload)
 		return
 	end
 	if payload.kind == "event" then
-		showBanner(`🔥 {payload.title} 🔥`, payload.message, payload.color, false)
+		showBanner(`🔥 {payload.title} 🔥`, payload.message, payload.color)
 		return
 	end
 	if payload.kind == "admin" then
 		local message = tostring(payload.message)
-		showBanner(tostring(payload.title), message, ADMIN_BANNER_COLOR, false)
+		showBanner(tostring(payload.title), message, ADMIN_BANNER_COLOR)
 		local escaped = string.gsub(string.gsub(message, "<", "&lt;"), ">", "&gt;")
 		postSystemChat(`<font color="#FF8A1E">[ANNOUNCEMENT]</font> {escaped}`)
 		return
@@ -184,7 +185,7 @@ local function onAnnouncement(payload)
 		local rarity = PetInfo.getFusionRarity(tier)
 		local modifierText = describeModifiers(payload.modifiers or {})
 		local petText = `{if modifierText ~= "" then modifierText .. " " else ""}{tostring(payload.name)}`
-		showBanner(`{payload.playerName} fused a {rarity.displayName}!`, petText, rarity.color, false)
+		showBanner(`{payload.playerName} fused a {rarity.displayName}!`, petText, rarity.color)
 		postSystemChat(`[FUSION] {payload.playerName} created {petText} ({rarity.displayName})!`)
 		return
 	end
@@ -195,7 +196,7 @@ local function onAnnouncement(payload)
 	local rarity = PetMath.getRarityOf(payload.petId)
 	local modifierText = describeModifiers(payload.modifiers)
 	local petText = `{if modifierText ~= "" then modifierText .. " " else ""}{species.displayName}`
-	showBanner(`{payload.playerName} hatched a {rarity.displayName}!`, petText, rarity.color, rarity.isRainbow)
+	showBanner(`{payload.playerName} hatched a {rarity.displayName}!`, petText, rarity.color, rarity)
 	postSystemChat(`[HATCH] {payload.playerName} hatched {petText} ({rarity.displayName})!`)
 end
 

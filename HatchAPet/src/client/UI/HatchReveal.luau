@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage.Shared
 local Modifiers = require(Shared.Config.Modifiers)
+local Rarities = require(Shared.Config.Rarities)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetInfo = require(Shared.PetInfo)
 local PetMath = require(Shared.PetMath)
@@ -19,7 +20,7 @@ local Theme = require(script.Parent.Theme)
 
 local RAY_COUNT = 10
 -- Epic and above (or any modifier) get the big fanfare.
-local RARE_FANFARE_MIN_ORDER = 4
+local RARE_FANFARE_MIN_ORDER = Rarities.getOrder("Epic")
 local MODIFIER_POP_DELAY = 0.45
 
 local HatchReveal = {}

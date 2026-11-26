@@ -329,17 +329,31 @@ function Components.petRecordViewport(parent: GuiObject, pet, options: { isSilho
 	return createPetViewport(parent, model, options and options.isSilhouette)
 end
 
--- Applies a rarity's colour (or animated rainbow for GOD) to a text label.
+-- Applies a rarity's colour (or its gradient, for the top tiers) to a text label.
 function Components.applyRarityColor(label: TextLabel, rarity)
 	local existing = label:FindFirstChild("RarityGradient")
 	if existing then
 		existing:Destroy()
 	end
-	if rarity.isRainbow then
+	if rarity.gradient then
 		label.TextColor3 = Theme.WHITE
-		Components.create("UIGradient", { Name = "RarityGradient", Color = Theme.RAINBOW_SEQUENCE, Parent = label })
+		Components.create("UIGradient", { Name = "RarityGradient", Color = rarity.gradient, Parent = label })
 	else
 		label.TextColor3 = rarity.color
+	end
+end
+
+-- Paints a frame in a rarity's colour (or its gradient, for the top tiers).
+function Components.applyRarityFill(frame: GuiObject, rarity)
+	local existing = frame:FindFirstChild("RarityGradient")
+	if existing then
+		existing:Destroy()
+	end
+	if rarity.gradient then
+		frame.BackgroundColor3 = Theme.WHITE
+		Components.create("UIGradient", { Name = "RarityGradient", Color = rarity.gradient, Parent = frame })
+	else
+		frame.BackgroundColor3 = rarity.color
 	end
 end
 

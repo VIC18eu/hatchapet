@@ -695,7 +695,7 @@ local function buildCrateCard(parent: Instance, product: Products.DeveloperProdu
 		lines = { `Guaranteed <b>{minimumRarity.displayName}+</b> DNA` },
 		ribbon = { text = `{minimumRarity.displayName}+`, color = Theme.OUTLINE },
 		priceText = robuxText(product, productPrice(product)),
-		isHighlighted = product.minimumRarityOrder == 6,
+		isHighlighted = product.minimumRarityOrder == Rarities.getOrder("Mythic"),
 		onBuy = function()
 			promptPurchase(product.key)
 		end,

@@ -55,7 +55,11 @@ local CARD_GAP = 10
 local MAX_CARD_WIDTH = 190
 local CARD_HEIGHT = 290
 local CARD_VIEWPORT_HEIGHT = 130
-local ODDS_CHIP_SIZE = Vector2.new(70, 40)
+-- Ten rarities: two rows of five chips, one line of text each.
+local ODDS_CHIP_SIZE = Vector2.new(108, 28)
+local ODDS_COLUMNS = 5
+local ODDS_GAP = 6
+local SETTINGS_CHIP_SIZE = Vector2.new(104, 40)
 
 type PanelState = "Idle" | "Spinning" | "Offer"
 type Offer = { petId: string, price: number, isBought: boolean? }
@@ -86,7 +90,7 @@ local skipButton: TextButton
 local needMoneyButton: TextButton
 -- Top left: "3x SPIN" badge when a spin pass is owned, otherwise a shortcut to it.
 local spinPassButton: TextButton
-type OddsChip = { frame: Frame, label: TextLabel, stroke: UIStroke }
+type OddsChip = { frame: Frame, label: TextLabel, stroke: UIStroke, scale: UIScale }
 local oddsChips: { [string]: OddsChip } = {}
 local settingsOverlay: Frame
 local confirmOverlay: Frame
@@ -169,24 +173,27 @@ end
 
 local function formatChance(chance: number): string
 	local percent = chance * 100
-	return if percent >= 1 then string.format("%.1f%%", percent) else string.format("%.2f%%", percent)
+	if percent >= 1 then
+		return string.format("%.1f%%", percent)
+	elseif percent >= 0.1 then
+		return string.format("%.2f%%", percent)
+	end
+	-- Tiny chances (Mythic and up) read better as "1 in 2.5K" than as "0.00%".
+	return `1/{NumberFormat.abbreviate(math.floor(1 / chance + 0.5))}`
 end
 
 local function buildOddsChips()
 	for _, rarity in Rarities.List do
 		local stroke = Components.stroke(2)
+		local scale = Components.create("UIScale", {})
 		local chip = Components.create("Frame", {
 			Name = rarity.id,
-			Size = UDim2.fromOffset(ODDS_CHIP_SIZE.X, ODDS_CHIP_SIZE.Y),
-			BackgroundColor3 = if rarity.isRainbow then Theme.WHITE else rarity.color,
 			LayoutOrder = rarity.order,
 			Parent = oddsRow,
-		}, { Components.corner(10), stroke })
-		if rarity.isRainbow then
-			Components.create("UIGradient", { Color = Theme.RAINBOW_SEQUENCE, Parent = chip })
-		end
-		local label = Components.label({ Text = rarity.displayName, Size = UDim2.fromScale(0.92, 0.85), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
-		oddsChips[rarity.id] = { frame = chip, label = label, stroke = stroke }
+		}, { Components.corner(8), stroke, scale })
+		Components.applyRarityFill(chip, rarity)
+		local label = Components.label({ Text = rarity.displayName, Size = UDim2.fromScale(0.92, 0.8), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = chip })
+		oddsChips[rarity.id] = { frame = chip, label = label, stroke = stroke, scale = scale }
 	end
 end
 
@@ -195,7 +202,7 @@ local function updateOdds()
 	local state = StateController.get()
 	local chances = PetMath.getRarityChances(state and state.luckFactor or 1)
 	for rarityId, chip in oddsChips do
-		chip.label.Text = `{Rarities.ById[rarityId].displayName}\n{formatChance(chances[rarityId])}`
+		chip.label.Text = `{Rarities.ById[rarityId].displayName} {formatChance(chances[rarityId])}`
 	end
 end
 
@@ -209,8 +216,7 @@ local function highlightOdds(rarityIds: { [string]: boolean }?)
 		chip.stroke.Thickness = if isLit then 4 else 2
 		chip.frame.BackgroundTransparency = if isDim then 0.35 else 0
 		chip.label.TextTransparency = if isDim then 0.2 else 0
-		local scale = if isLit then 1.12 else 1
-		chip.frame.Size = UDim2.fromOffset(ODDS_CHIP_SIZE.X * scale, ODDS_CHIP_SIZE.Y * scale)
+		chip.scale.Scale = if isLit then 1.1 else 1
 	end
 end
 
@@ -699,18 +705,18 @@ local function buildSettingsOverlay()
 	end })
 
 	Components.label({ Text = "🤖 AUTO SPIN stops on:", Size = UDim2.new(1, -32, 0, 30), Position = UDim2.fromOffset(16, 124), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Theme.TEXT_DARK, Parent = settingsOverlay })
-	-- Two rows (4 + 3) so every rarity name stays readable.
+	-- Two rows of five so every rarity name stays readable.
 	local chipsGrid = Components.create("Frame", {
 		Size = UDim2.new(1, -20, 0, 86),
 		Position = UDim2.fromOffset(10, 160),
 		BackgroundTransparency = 1,
 		Parent = settingsOverlay,
 	}, {
-		Components.create("UIGridLayout", { CellSize = UDim2.fromOffset(124, 40), CellPadding = UDim2.fromOffset(6, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),
+		Components.create("UIGridLayout", { CellSize = UDim2.fromOffset(SETTINGS_CHIP_SIZE.X, SETTINGS_CHIP_SIZE.Y), CellPadding = UDim2.fromOffset(6, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	local chips: { [string]: TextButton } = {}
 	for _, rarity in Rarities.List do
-		chips[rarity.id] = Components.button({ text = rarity.displayName, color = rarity.color, size = UDim2.fromOffset(124, 40), layoutOrder = rarity.order, parent = chipsGrid, onClick = function()
+		chips[rarity.id] = Components.button({ text = rarity.displayName, color = rarity.color, size = UDim2.fromOffset(SETTINGS_CHIP_SIZE.X, SETTINGS_CHIP_SIZE.Y), layoutOrder = rarity.order, parent = chipsGrid, onClick = function()
 			updateSetting("autoSpinStopAt", not getSettings().autoSpinStopAt[rarity.id], rarity.id)
 		end })
 	end
@@ -804,15 +810,22 @@ local function buildPanel()
 	rarityLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 280), Parent = content })
 	infoLabel = Components.label({ Text = "", Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 312), TextColor3 = Theme.TEXT_DARK, Parent = content })
 
-	-- Always visible (single and multi offers); highlighted chips grow, so the row is taller.
+	-- Always visible (single and multi offers); highlighted chips grow a little.
+	local oddsRows = math.ceil(#Rarities.List / ODDS_COLUMNS)
 	oddsRow = Components.create("Frame", {
 		Name = "Odds",
-		Size = UDim2.new(1, 0, 0, 48),
-		Position = UDim2.fromOffset(0, 340),
+		Size = UDim2.new(1, 0, 0, oddsRows * ODDS_CHIP_SIZE.Y + (oddsRows - 1) * ODDS_GAP),
+		Position = UDim2.fromOffset(0, 336),
 		BackgroundTransparency = 1,
 		Parent = content,
 	}, {
-		Components.create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Components.create("UIGridLayout", {
+			CellSize = UDim2.fromOffset(ODDS_CHIP_SIZE.X, ODDS_CHIP_SIZE.Y),
+			CellPadding = UDim2.fromOffset(ODDS_GAP, ODDS_GAP),
+			FillDirectionMaxCells = ODDS_COLUMNS,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 	})
 
 	-- Several offers (2x / 3x Spin): cards side by side, below the top buttons.
