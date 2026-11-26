@@ -6,14 +6,13 @@
 	  2. Hand-sculpted voxel model from Sculpts (Epic and above)
 	  3. Procedural voxel model from PetAppearances (archetype + features)
 
-	PetAppearances stays the source for fusions: sculpted species also keep an archetype
-	look there, which is what their fused offspring inherit.
-
 	So dropping a model named after a pet id into ReplicatedStorage.PetModels
 	replaces the voxel version everywhere (pen, index, spin, hatch reveal).
 
 	Fused pets have no species: buildPet builds them from the look stored in their
-	record (see FusionGenetics and LookCodec), always as voxel models.
+	record (see FusionGenetics and LookCodec). Fusions with a sculpted parent are that
+	sculpt with grafted parts from the other parent (SculptBuilder); fusions of two voxel
+	pets are voxel models from PetAppearances archetypes.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,8 +25,7 @@ local PetArchetypes = require(script.PetArchetypes)
 local PetFeatures = require(script.PetFeatures)
 local PetInfo = require(script.Parent.PetInfo)
 local PetMath = require(script.Parent.PetMath)
-local Sculpt = require(script.Sculpt)
-local Sculpts = require(script.Sculpts)
+local SculptBuilder = require(script.SculptBuilder)
 local Pets = require(script.Parent.Config.Pets)
 local Rarities = require(script.Parent.Config.Rarities)
 
@@ -145,23 +143,6 @@ local function cloneCustomModel(petId: string): Model?
 	return model
 end
 
-local function buildSculptedModel(petId: string): Model?
-	local sculptSpecies = Sculpts[petId]
-	if not sculptSpecies then
-		return nil
-	end
-	local model = Instance.new("Model")
-	createRoot(model)
-	local sculpt = Sculpt.new(model, PetAppearances[petId] and PetAppearances[petId].palette or {})
-	sculptSpecies(sculpt)
-	if math.abs(sculpt.scale - 1) > 0.001 then
-		model:ScaleTo(sculpt.scale)
-	end
-	model:SetAttribute("Floats", sculpt.isFloating)
-	model:SetAttribute("Sculpted", true)
-	return model
-end
-
 local function buildSpeciesVoxelModel(petId: string): Model
 	local appearance = PetAppearances[petId]
 	assert(appearance, `No appearance defined for pet {petId}`)
@@ -253,7 +234,7 @@ function PetFactory.build(petId: string, options: BuildOptions?): Model
 	local weight = if options and options.weight then options.weight else 1
 	local modifiers = if options and options.modifiers then options.modifiers else {}
 
-	local model = cloneCustomModel(petId) or buildSculptedModel(petId) or buildSpeciesVoxelModel(petId)
+	local model = cloneCustomModel(petId) or SculptBuilder.buildSpecies(petId) or buildSpeciesVoxelModel(petId)
 	model.Name = species.displayName
 	model:SetAttribute("PetId", petId)
 
@@ -272,9 +253,12 @@ function PetFactory.buildPet(pet, options: { weight: number? }?): Model
 		return PetFactory.build(pet.petId, { weight = weight, modifiers = pet.modifiers })
 	end
 
-	local appearance = LookCodec.decode(pet.fusion.look)
-	local model = buildVoxelModel(appearance, PetInfo.getDisplayName(pet))
-	restOnGround(model)
+	local sculptLook = LookCodec.decodeSculpt(pet.fusion.look)
+	local model = if sculptLook then SculptBuilder.buildFusion(sculptLook) else nil
+	if not model then
+		model = buildVoxelModel(LookCodec.decode(pet.fusion.look), PetInfo.getDisplayName(pet))
+		restOnGround(model)
+	end
 	model.Name = PetInfo.getDisplayName(pet)
 	model:SetAttribute("PetId", PetInfo.FUSION_PET_ID)
 	model:SetAttribute("FusionTier", PetInfo.getTier(pet))

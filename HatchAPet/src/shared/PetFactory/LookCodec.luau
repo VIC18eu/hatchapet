@@ -6,10 +6,17 @@
 	Decoding is defensive: saved data is never trusted to be well-formed, so unknown
 	archetypes, bad numbers or unknown features fall back to safe values instead of
 	breaking the model.
+
+	Two kinds of look:
+	  voxel  - archetype + proportions + palette + features (fusions of voxel pets)
+	  sculpt - { kind = "sculpt", host, grafts = { [slot] = petId }, coat? } (fusions with
+	           a hand-sculpted parent, built by SculptBuilder)
 ]]
 
 local ArchetypeProportions = require(script.Parent.ArchetypeProportions)
 local FeatureCatalog = require(script.Parent.FeatureCatalog)
+local Sculpt = require(script.Parent.Sculpt)
+local Sculpts = require(script.Parent.Sculpts)
 
 export type Look = {
 	archetype: string,
@@ -32,6 +39,14 @@ local FALLBACK_COLOR = Color3.fromRGB(200, 200, 210)
 local PALETTE_KEYS = { "primary", "secondary", "accent", "eye", "head", "legs", "ears" }
 local REQUIRED_PALETTE_KEYS = { "primary", "secondary", "accent" }
 local MAX_FEATURES = 16
+
+export type SculptLook = {
+	host: string,
+	grafts: { [string]: string },
+	coat: Color3?,
+}
+
+local SCULPT_KIND = "sculpt"
 
 local LookCodec = {}
 
@@ -120,6 +135,46 @@ function LookCodec.decode(look: any): Appearance
 		proportions = proportions,
 		palette = palette,
 		features = FeatureCatalog.sortForBuild(features),
+	}
+end
+
+-- Sculpt looks ---------------------------------------------------------------------------
+
+function LookCodec.encodeSculpt(look: SculptLook): { [string]: any }
+	local grafts = {}
+	for slot, petId in look.grafts do
+		grafts[slot] = petId
+	end
+	return {
+		kind = SCULPT_KIND,
+		host = look.host,
+		grafts = grafts,
+		coat = if look.coat then look.coat:ToHex() else nil,
+	}
+end
+
+function LookCodec.isSculpt(look: any): boolean
+	return type(look) == "table" and look.kind == SCULPT_KIND
+end
+
+-- Saved sculpt look -> SculptLook, or nil when it is not a (usable) sculpt look.
+function LookCodec.decodeSculpt(look: any): SculptLook?
+	if not LookCodec.isSculpt(look) or type(look.host) ~= "string" or not Sculpts[look.host] then
+		return nil
+	end
+	local grafts = {}
+	if type(look.grafts) == "table" then
+		for _, slot in Sculpt.SLOTS do
+			local petId = look.grafts[slot]
+			if type(petId) == "string" and Sculpts[petId] then
+				grafts[slot] = petId
+			end
+		end
+	end
+	return {
+		host = look.host,
+		grafts = grafts,
+		coat = decodeColor(look.coat),
 	}
 end
 
