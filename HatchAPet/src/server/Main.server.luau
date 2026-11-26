@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
+local PetModelLibrary = require(Shared.PetFactory.PetModelLibrary)
 local Remotes = require(Shared.Remotes)
 local Worlds = require(Shared.Config.Worlds)
 
@@ -110,6 +111,9 @@ local function onPlayerRemoving(player: Player)
 	services.DataService.unloadPlayer(player)
 end
 
+-- The pet models edited in Studio (Workspace.PetGallery) move into ReplicatedStorage
+-- before anything builds a pet.
+PetModelLibrary.publishGallery()
 Remotes.createAll()
 
 local servicesFolder = script.Parent.Services
