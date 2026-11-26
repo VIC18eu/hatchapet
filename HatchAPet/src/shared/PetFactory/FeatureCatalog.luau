@@ -89,6 +89,7 @@ local FEATURES: { [string]: FeatureInfo } = {
 	crown = { slot = "headTop" },
 	halo = { slot = "headTop" },
 	hatOrange = { slot = "headTop" },
+	witchHat = { slot = "headTop" },
 
 	mane = { slot = "headBack", hangBelowHead = 0.6 },
 	maneRainbow = { slot = "headBack" },
@@ -97,6 +98,7 @@ local FEATURES: { [string]: FeatureInfo } = {
 
 	gills = { slot = "headSides" },
 	scarf = { slot = "neck", hangBelowHead = 0.9 },
+	bellCollar = { slot = "neck", hangBelowHead = 0.6 },
 
 	-- Body
 	belly = { slot = "belly" },

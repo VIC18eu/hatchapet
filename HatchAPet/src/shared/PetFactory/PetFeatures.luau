@@ -254,6 +254,30 @@ function PetFeatures.hatOrange(context)
 	context:addBlock("Leaf", Vector3.new(0.3, 0.1, 0.4), position + Vector3.new(0.1, 0.45, 0), Color3.fromRGB(70, 180, 60))
 end
 
+-- Pointy witch hat: a wide brim, a band and a cone that bends back at the tip.
+function PetFeatures.witchHat(context)
+	local anchors = context:getAnchors()
+	local hat = Color3.fromRGB(70, 40, 110)
+	local band = Color3.fromRGB(255, 190, 50)
+	local top = context:headTopY()
+	local z = anchors.headCenter.Z
+	context:addBlock("HatBrim", Vector3.new(anchors.headSize.X + 0.6, 0.18, anchors.headSize.Z + 0.4), Vector3.new(0, top + 0.09, z), hat)
+	context:addBlock("Hat", Vector3.new(1.3, 0.7, 1.3), Vector3.new(0, top + 0.5, z), hat)
+	context:addBlock("HatBand", Vector3.new(1.36, 0.2, 1.36), Vector3.new(0, top + 0.3, z), band)
+	context:addBlock("Hat", Vector3.new(0.85, 0.6, 0.85), Vector3.new(0, top + 1.1, z + 0.1), hat)
+	context:addBlock("HatTip", Vector3.new(0.45, 0.5, 0.45), Vector3.new(0, top + 1.55, z + 0.3), hat)
+end
+
+-- Red collar with a golden bell (lucky cat).
+function PetFeatures.bellCollar(context)
+	local anchors = context:getAnchors()
+	local neckY = anchors.headCenter.Y - anchors.headSize.Y / 2 + 0.2
+	local neckZ = anchors.headCenter.Z + anchors.headSize.Z / 2 - 0.3
+	local collarSize = Vector3.new(anchors.headSize.X * 0.8, 0.3, 0.8)
+	context:addBlock("Collar", collarSize, Vector3.new(0, neckY, neckZ), Color3.fromRGB(230, 50, 60))
+	context:addBlock("Bell", Vector3.new(0.45, 0.45, 0.4), Vector3.new(0, neckY - 0.25, neckZ - 0.45), Color3.fromRGB(255, 205, 40), { material = Enum.Material.Metal })
+end
+
 -- Body decorations ---------------------------------------------------------------
 
 function PetFeatures.belly(context)
