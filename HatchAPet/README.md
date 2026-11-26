@@ -4,13 +4,13 @@ Roblox simulator: spin a DNA machine, incubate DNA, hatch pets with rarities,
 weights and modifiers, and grow a pen that earns money (also offline, at 25%).
 Design decisions live in `../GDD.md`.
 
-## Project layout (Rojo)
+## Project layout (Studio Script Sync)
 
 | Path | Roblox location | What it is |
 |---|---|---|
 | `src/shared/Config` | ReplicatedStorage.Shared.Config | All tuning: pets, rarities, modifiers, economy, products, rewards, events |
 | `src/shared/PetMath.luau` | ReplicatedStorage.Shared | Income, prices, weight and modifier rolls (shared by server and UI) |
-| `src/shared/PetFactory` | ReplicatedStorage.Shared | Builds pet models: voxel archetypes + features, or a custom model from `ReplicatedStorage.PetModels` |
+| `src/shared/PetFactory` | ReplicatedStorage.Shared | Builds pet models from the Pet Gallery saved in the place (or the code looks) |
 | `src/server/World` | ServerScriptService.Server | World, hub and plot geometry built in code |
 | `src/server/Services` | ServerScriptService.Server | Data, economy, pen, incubators, DNA, rewards, quests, events, leaderboards, Robux |
 | `src/client` | StarterPlayerScripts.Client | HUD, panels, spin machine, hatch reveal, world animation |
@@ -21,9 +21,10 @@ The Trade Plaza is a second place in the same experience, running this same code
 
 1. In Studio with the game open: **View → Asset Manager → Places**, right-click →
    **Add New Place**, then open it (or create it from the Creator Dashboard).
-2. In that place, connect Rojo to this folder (same `default.project.json`) and publish.
-   The plaza map is built from code on start (or save an editable copy with
-   `MapExporter.generateTradeWorld()` in the command bar).
+2. In that place, Script Sync `Shared`, `Server` and `Client` to this `src` folder (see
+   below), insert the `PetGallery` package from the Toolbox (My Packages) into Workspace with
+   AutoUpdate on, and publish. The plaza map is built from code on start (or save an
+   editable copy with `MapExporter.generateTradeWorld()` in the command bar).
 3. Put its place id in `src/shared/Config/Worlds.luau` → `TRADE_PLACE_ID`, then publish
    BOTH places again so they know about each other.
 4. Game Settings → Places → Trade Plaza → Max players ≈ 24.
@@ -33,10 +34,12 @@ To preview the plaza in the main place in Studio: set the workspace attribute
 
 ## Loading into Roblox Studio
 
-Either:
-- **Rojo** (installed at `C:\Users\vicen\tools\rojo\rojo.exe`, plugin already in Studio):
-  run `rojo serve` in this folder, then Studio → Plugins → Rojo → Connect → Accept, or
-- **Studio MCP**: in a new Claude session with Studio open, ask Claude to load the `src` folder into the place.
+The scripts are saved in the place and kept in sync with `src` by Studio's **Script Sync**
+(two-way: edit in Studio or in the files). In a place that is not synced yet, right-click
+`ReplicatedStorage.Shared`, `ServerScriptService.Server` and
+`StarterPlayer.StarterPlayerScripts.Client` → **Script Sync → Sync with...** and pick this
+`src` folder each time. Rojo is no longer used (`default.project.json` only helps editor
+tooling). A guide in Portuguese is in `../COMO-EDITAR.md`.
 
 ## Editing the map in Studio
 
@@ -77,8 +80,8 @@ Then in Game Settings:
 
 ## Content you can swap without code
 
-- **Pet models**: put a Model named after a pet id (e.g. `Dragon`) in `ReplicatedStorage.PetModels`;
-  it replaces the voxel version everywhere.
+- **Pet models**: edit (or replace) a pet in `Workspace.PetGallery/<Rarity>/<petId>`; it
+  changes that pet everywhere. Then publish the PetGallery package so the Trade Plaza gets it.
 - **Icons**: set `image = "rbxassetid://..."` in `src/client/UI/Theme.luau` → `ICONS`.
 - **Robux products**: create the game passes / developer products on the Creator Dashboard and
   put their ids in `src/shared/Config/Products.luau` (id 0 = "Coming soon").

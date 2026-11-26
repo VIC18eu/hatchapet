@@ -1,14 +1,15 @@
 # Hatch a Pet! — project guide for Claude
 
-Roblox simulator (Luau, Rojo). Spin a DNA machine → incubate DNA → hatch pets (rarity,
+Roblox simulator (Luau, Studio Script Sync). Spin a DNA machine → incubate DNA → hatch pets (rarity,
 weight, modifiers) → pets earn money in a pen. Late game: the Fusion Machine in the hub.
 Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to the user in
 **Portuguese (PT-PT)**.
 
 ## Two places, one codebase
 - **Main** (the zoo, 6 players) and **Trade** (the Trade Plaza, ~24 players) run the same
-  Rojo project. `Config/Worlds.luau` holds both place ids; `Worlds.isTradeWorld()` decides
-  which services (`Main.server.luau`) and client modules (`Main.client.luau`) start.
+  code (`HatchAPet/src`) and the same Pet Gallery package. `Config/Worlds.luau` holds both
+  place ids; `Worlds.isTradeWorld()` decides which services (`Main.server.luau`) and client
+  modules (`Main.local.luau`) start. After a code or pet change, publish **both** places.
 - Studio preview of the plaza: set workspace attribute `PreviewTradeWorld = true` in the
   main place before Play (remove it afterwards). Teleports don't work in Studio.
 - Player data uses **session locking** (`DataService`): a server only loads a profile once
@@ -16,8 +17,17 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 
 ## Workflow
 
-- Code lives in `HatchAPet/src` and is synced to Studio by **Rojo** (`rojo serve` in
-  `HatchAPet/`, already running most of the time). Edit the files, never the scripts in Studio.
+- Code lives in `HatchAPet/src` and is synced **both ways** with Studio by **Script Sync**
+  (no Rojo): `Shared`, `Server` and `Client` are each synced to `HatchAPet/src` (Windows
+  maps them to the lowercase folders). Editing a file updates Studio and editing a script in
+  Studio updates the file, so either side is fine; the user edits in Studio. Script Sync
+  names files by class: `.server.luau` (Script, RunContext Server), `.local.luau`
+  (LocalScript), `.luau` (ModuleScript), `init.luau` for a module with children. Keep the
+  server `Main` on RunContext Server (Legacy would rename it `Main.legacy.luau`).
+  New places/sessions: right-click the folder → Script Sync → Sync with... → `HatchAPet\src`.
+  `default.project.json` is kept only for tooling (sourcemaps), Rojo is not used.
+- Pet species models live in the place as the **Pet Gallery** (`Workspace.PetGallery`, a
+  package shared by both places, see `PetModelLibrary` below).
 - Studio is reachable through the **Roblox Studio MCP** (`mcp__Roblox_Studio__*`): use it to
   play-test, read console output and run Luau in Edit/Server/Client.
 - The map (`Workspace.World`, `Workspace.Plots`) is saved in the place. Code only builds
@@ -25,13 +35,13 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 - `hatchapet.rbxl` in the root is a place file, not source.
 - Commit after every change with the `commit` skill (Conventional Commits, English).
 
-## Layout (Rojo → Roblox)
+## Layout (disk → Roblox)
 
 | Folder | Roblox | Contents |
 |---|---|---|
 | `src/shared` | `ReplicatedStorage.Shared` | Config, pure math, PetFactory, Remotes, utils |
 | `src/server` | `ServerScriptService.Server` | `Main.server.luau`, `Services/`, `World/`, `Admin/` |
-| `src/client` | `StarterPlayerScripts.Client` | `Main.client.luau`, `Controllers/`, `UI/` |
+| `src/client` | `StarterPlayerScripts.Client` | `Main.local.luau`, `Controllers/`, `UI/` |
 
 ### Shared
 - `Config/` — **all tuning**: `Pets` (species + `categoryId`), `Categories`, `Traits`
@@ -49,8 +59,8 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   anchors), `FeatureCatalog` (feature slots/compatibility, used by fusions),
   `ModifierEffects` (Shiny/Gold/Rainbow/Aura visuals), `ArchetypeProportions` (default sizes
   + safe ranges per body plan), `LookCodec` (appearance <-> DataStore-safe "look").
-  Model priority per species: `ReplicatedStorage.PetModels[petId]` > hand-sculpted model
-  (`Sculpts/<Tier>.luau`, Epic and above, built with the `Sculpt` toolkit + `Sculpts/Anatomy`
+  Model priority per species: the saved model in the place (`PetModelLibrary`) >
+  hand-sculpted model (`Sculpts/<Tier>.luau`, Epic and above, built with the `Sculpt` toolkit + `Sculpts/Anatomy`
   legs/ears/wings/tails, built by `SculptBuilder`) > voxel archetype. Sculpted species still
   need a `PetAppearances` entry (palette, and fusions with Super Rare voxel parents). Sculpt rules: keep the cute chunky style (one block
   where one block reads fine; `roundBox` only bevels shapes >= 1 stud), grow size with the
@@ -64,6 +74,17 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   own parts (`getTemplate` asserts grouped slots have one). Size = head width (Headgear),
   body height (Tail), body length (Wings/Back/Aura); the Wings socket is the right wing
   root. `s:setCoat(color)` when the body colour is not a `Body`/`Mantle` part.
+  `PetModelLibrary` — species models saved in the place: `Workspace.PetGallery/<RarityId>/
+  <petId>` in Edit (plus a `Display` folder with floors/signs/labels), moved to
+  `ReplicatedStorage.PetModels/<RarityId>/<petId>` by `publishGallery()` when the server
+  starts. Attribute `PetModelKind` = "Sculpt" | "Voxel" (none = hand-made "Custom" model);
+  sculpts keep slot sub-models (`Base`, Headgear, Wings, Tail, Back, Aura) and sockets as
+  `Socket<Slot>` attachments on `Root` (`SocketSize`, `SocketSurfaces`), so edited sculpts
+  still graft in fusions. Voxel×voxel fusions still combine `PetAppearances` features from
+  code. `server/World/PetGalleryExporter` (Edit command bar): `generate()` adds missing
+  species (new pets), `resetPet(id)` restores one code look, `generate(true)` rebuilds all.
+  After changing the gallery: save, then publish the package (right-click → Publish to
+  package) so the Trade Plaza copy (AutoUpdate) follows.
 - `Remotes` — every RemoteFunction/RemoteEvent name is declared here (server creates them).
 - `Util/` — `NumberFormat`, `Signal`, `WeightedRandom`.
 
@@ -123,7 +144,7 @@ other through the `services` registry passed to `init`.
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
 
-### Client (`Main.client.luau` starts modules in order, each has `start()`)
+### Client (`Main.local.luau` starts modules in order, each has `start()`)
 - `Controllers/StateController` — mirror of the snapshot (`get`, `observe`, `changed`).
 - `Controllers/WorldController` — cosmetic world animation (pets wander/animate, helixes,
   capsules), hides prompts on other plots.
@@ -133,7 +154,7 @@ other through the `services` registry passed to `init`.
   `isCompact` (touch / small screens), `fitScale`, and Top/Left reserves windows avoid.
   `Components.adaptiveScale` uses it, so every scaled element always fits the screen.
   The HUD has a wide (PC) and a compact (phone/tablet) arrangement that keeps the touch
-  thumbstick and jump button free; landscape is enforced in `Main.client`. Money and
+  thumbstick and jump button free; landscape is enforced in the client `Main`. Money and
   crystals (the wallet) sit bottom-right, left of the touch jump button on touch screens.
 - `UI/UIManager` — one panel open at a time (`createWindow`, `open`, `close`, `changed`).
   Windows fit the screen, centre beside the compact menu / below the tutorial card, and

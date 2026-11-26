@@ -1,4 +1,4 @@
-# Roblox place/model files (the source of truth is HatchAPet/src, synced with Rojo)
+# Roblox place/model files (scripts live in HatchAPet/src, synced with Studio Script Sync)
 *.rbxl
 *.rbxlx
 *.rbxm
