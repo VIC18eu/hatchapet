@@ -2,20 +2,19 @@
 	PetFactory: builds the 3D model for a pet.
 
 	Lookup order:
-	  1. ReplicatedStorage.PetModels[petId] (hand-made or ForgeGUI-generated model)
+	  1. The species model saved in the place (Pet Gallery, see PetModelLibrary): a sculpt,
+	     a voxel pet or a hand-made model, edited in Studio
 	  2. Hand-sculpted voxel model from Sculpts (Epic and above)
 	  3. Procedural voxel model from PetAppearances (archetype + features)
 
-	So dropping a model named after a pet id into ReplicatedStorage.PetModels
-	replaces the voxel version everywhere (pen, index, spin, hatch reveal).
+	So editing (or replacing) a species model in Workspace.PetGallery changes that pet
+	everywhere (pen, index, spin, hatch reveal, and fusions for sculpts).
 
 	Fused pets have no species: buildPet builds them from the look stored in their
 	record (see FusionGenetics and LookCodec). Fusions with a sculpted parent are that
 	sculpt with grafted parts from the other parent (SculptBuilder); fusions of two voxel
 	pets are voxel models from PetAppearances archetypes.
 ]]
-
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BuildContext = require(script.BuildContext)
 local LookCodec = require(script.LookCodec)
@@ -25,11 +24,11 @@ local PetArchetypes = require(script.PetArchetypes)
 local PetFeatures = require(script.PetFeatures)
 local PetInfo = require(script.Parent.PetInfo)
 local PetMath = require(script.Parent.PetMath)
+local PetModelLibrary = require(script.PetModelLibrary)
 local SculptBuilder = require(script.SculptBuilder)
 local Pets = require(script.Parent.Config.Pets)
 local Rarities = require(script.Parent.Config.Rarities)
 
-local CUSTOM_MODELS_FOLDER = "PetModels"
 -- Big, glossy eyes read as "cute" from far away; two highlights give them life.
 local EYE_SIZE = Vector3.new(0.46, 0.62, 0.08)
 local EYE_SHINE_SIZE = Vector3.new(0.17, 0.17, 0.04)
@@ -120,33 +119,21 @@ local function buildVoxelModel(appearance, label: string): Model
 	return model
 end
 
-local function cloneCustomModel(petId: string): Model?
-	local folder = ReplicatedStorage:FindFirstChild(CUSTOM_MODELS_FOLDER)
-	local template = folder and folder:FindFirstChild(petId)
-	if not template or not template:IsA("Model") then
-		return nil
-	end
-
-	local model = template:Clone()
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("BasePart") then
-			descendant.Anchored = true
-			descendant.CanCollide = false
-			descendant.CanTouch = false
-		end
-	end
-	-- Re-root custom models so their pivot sits on the ground under their centre.
-	local boundingCFrame, boundingSize = model:GetBoundingBox()
-	local groundPivot = CFrame.new(boundingCFrame.Position - Vector3.new(0, boundingSize.Y / 2, 0))
-	model:PivotTo(CFrame.identity * groundPivot:Inverse() * model:GetPivot())
-	createRoot(model)
-	return model
-end
-
 local function buildSpeciesVoxelModel(petId: string): Model
 	local appearance = PetAppearances[petId]
 	assert(appearance, `No appearance defined for pet {petId}`)
 	return buildVoxelModel(appearance, petId)
+end
+
+-- The species' saved model (sculpt, voxel or hand-made) or, without one, its code look.
+local function buildSpeciesModel(petId: string): Model
+	if PetModelLibrary.getKind(petId) ~= "Sculpt" then
+		local saved = PetModelLibrary.loadModel(petId)
+		if saved then
+			return saved
+		end
+	end
+	return SculptBuilder.buildSpecies(petId) or buildSpeciesVoxelModel(petId)
 end
 
 -- Two-colour sparkles drifting off every fused pet, so fusions read as special at a glance.
@@ -234,7 +221,7 @@ function PetFactory.build(petId: string, options: BuildOptions?): Model
 	local weight = if options and options.weight then options.weight else 1
 	local modifiers = if options and options.modifiers then options.modifiers else {}
 
-	local model = cloneCustomModel(petId) or SculptBuilder.buildSpecies(petId) or buildSpeciesVoxelModel(petId)
+	local model = buildSpeciesModel(petId)
 	model.Name = species.displayName
 	model:SetAttribute("PetId", petId)
 
@@ -267,6 +254,12 @@ function PetFactory.buildPet(pet, options: { weight: number? }?): Model
 	addFusionSparks(model, rarity.color, PetInfo.getTier(pet))
 	finishModel(model, weight, pet.modifiers or {}, rarity.color)
 	return model
+end
+
+-- The code look of a voxel species (eyes, paws, Floats; not sized or decorated), for the
+-- gallery exporter. Sculpts come from SculptBuilder.buildCodeSculpt.
+function PetFactory.buildCodeVoxel(petId: string): Model
+	return buildSpeciesVoxelModel(petId)
 end
 
 -- Plain model without modifiers, for UI previews of undiscovered/offer pets.

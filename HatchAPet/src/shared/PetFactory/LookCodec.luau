@@ -16,7 +16,7 @@
 local ArchetypeProportions = require(script.Parent.ArchetypeProportions)
 local FeatureCatalog = require(script.Parent.FeatureCatalog)
 local Sculpt = require(script.Parent.Sculpt)
-local Sculpts = require(script.Parent.Sculpts)
+local SculptBuilder = require(script.Parent.SculptBuilder)
 
 export type Look = {
 	archetype: string,
@@ -159,14 +159,14 @@ end
 
 -- Saved sculpt look -> SculptLook, or nil when it is not a (usable) sculpt look.
 function LookCodec.decodeSculpt(look: any): SculptLook?
-	if not LookCodec.isSculpt(look) or type(look.host) ~= "string" or not Sculpts[look.host] then
+	if not LookCodec.isSculpt(look) or type(look.host) ~= "string" or not SculptBuilder.hasSculpt(look.host) then
 		return nil
 	end
 	local grafts = {}
 	if type(look.grafts) == "table" then
 		for _, slot in Sculpt.SLOTS do
 			local petId = look.grafts[slot]
-			if type(petId) == "string" and Sculpts[petId] then
+			if type(petId) == "string" and SculptBuilder.hasSculpt(petId) then
 				grafts[slot] = petId
 			end
 		end

@@ -19,14 +19,19 @@
 	Donor parts come from one cached, unscaled model per species (templates), so fusions
 	cost a clone, not a full rebuild. `getInfo` exposes each species' slots, sockets and
 	coat colour to FusionGenetics.
+
+	Sculpts come from the species models saved in the place (PetModelLibrary, editable in
+	Studio); species without one use their code sculpt (Sculpts/).
 ]]
 
+local PetAppearances = require(script.Parent.PetAppearances)
+local PetModelLibrary = require(script.Parent.PetModelLibrary)
 local Sculpt = require(script.Parent.Sculpt)
 local SculptGeometry = require(script.Parent.SculptGeometry)
 local Sculpts = require(script.Parent.Sculpts)
-local PetAppearances = require(script.Parent.PetAppearances)
 
 type Box = SculptGeometry.Box
+type SculptData = PetModelLibrary.SculptData
 
 export type SculptLook = {
 	host: string,
@@ -120,14 +125,28 @@ local function createRoot(model: Model): BasePart
 	return root
 end
 
--- Builds the sculpt of `petId` at its authored size (before Sculpt.setScale).
-local function buildRaw(petId: string): (Model, Sculpt.Sculpt)
+-- Builds the code sculpt of `petId` at its authored size (before Sculpt.setScale).
+local function buildCodeRaw(petId: string): (Model, SculptData)
 	local model = Instance.new("Model")
 	createRoot(model)
 	local appearance = PetAppearances[petId]
 	local sculpt = Sculpt.new(model, if appearance then appearance.palette else {})
 	Sculpts[petId](sculpt)
-	return model, sculpt
+	return model, {
+		sockets = sculpt.sockets,
+		scale = sculpt.scale,
+		isFloating = sculpt.isFloating,
+		coatColor = sculpt.coatColor,
+	}
+end
+
+-- The sculpt of `petId` at scale 1: its saved model when the place has one, else its code sculpt.
+local function buildRaw(petId: string): (Model, SculptData)
+	local model, data = PetModelLibrary.loadSculpt(petId)
+	if model and data then
+		return model, data
+	end
+	return buildCodeRaw(petId)
 end
 
 local function finishModel(model: Model, scale: number, isFloating: boolean)
@@ -186,27 +205,31 @@ local function getTemplate(petId: string): Template?
 	if cached then
 		return cached
 	end
-	if not Sculpts[petId] then
+	if not SculptBuilder.hasSculpt(petId) then
 		return nil
 	end
-	local model, sculpt = buildRaw(petId)
+	local model, data = buildRaw(petId)
 	local slots = {}
 	for _, descendant in model:GetDescendants() do
 		local slot = descendant:GetAttribute(GROUP_ATTRIBUTE)
 		if type(slot) == "string" then
-			assert(sculpt.sockets[slot], `Sculpt {petId} has {slot} parts but no {slot} socket`)
-			slots[slot] = true
+			if data.sockets[slot] then
+				slots[slot] = true
+			else
+				-- Saved models may lose a socket in Studio: that slot just stops being swappable.
+				warn(`[SculptBuilder] {petId} has {slot} parts but no Socket{slot}; they are not passed on in fusions`)
+			end
 		end
 	end
 	local coatPart = findCoatPart(model)
 	local template = {
 		model = model,
 		info = table.freeze({
-			sockets = table.freeze(table.clone(sculpt.sockets)),
+			sockets = table.freeze(table.clone(data.sockets)),
 			slots = table.freeze(slots),
-			coat = sculpt.coatColor or (if coatPart then coatPart.Color else Color3.new(1, 1, 1)),
-			scale = sculpt.scale,
-			isFloating = sculpt.isFloating,
+			coat = data.coatColor or (if coatPart then coatPart.Color else Color3.new(1, 1, 1)),
+			scale = data.scale,
+			isFloating = data.isFloating,
 		}),
 	}
 	templates[petId] = template
@@ -758,7 +781,18 @@ end
 -- Public API ------------------------------------------------------------------------------
 
 function SculptBuilder.hasSculpt(petId: string): boolean
-	return Sculpts[petId] ~= nil
+	return Sculpts[petId] ~= nil or PetModelLibrary.getKind(petId) == "Sculpt"
+end
+
+--[[
+	The code sculpt of `petId` at scale 1, root at the origin, with its sockets and scale.
+	Used by the gallery exporter to write the species models into the place.
+]]
+function SculptBuilder.buildCodeSculpt(petId: string): (Model?, SculptData?)
+	if not Sculpts[petId] then
+		return nil, nil
+	end
+	return buildCodeRaw(petId)
 end
 
 -- Slots, sockets and coat colour of a sculpted species (nil for voxel species).
@@ -784,8 +818,8 @@ function SculptBuilder.canGraft(host: string, slot: string, donorId: string): bo
 		if host == donorId then
 			fits = true
 		else
-			local model, sculpt = buildRaw(host)
-			fits = graftSlot(model, sculpt.sockets, slot, donorId)
+			local model, data = buildRaw(host)
+			fits = graftSlot(model, data.sockets, slot, donorId)
 			model:Destroy()
 		end
 	end
@@ -794,11 +828,11 @@ function SculptBuilder.canGraft(host: string, slot: string, donorId: string): bo
 end
 
 function SculptBuilder.buildSpecies(petId: string): Model?
-	if not Sculpts[petId] then
+	if not SculptBuilder.hasSculpt(petId) then
 		return nil
 	end
-	local model, sculpt = buildRaw(petId)
-	finishModel(model, sculpt.scale, sculpt.isFloating)
+	local model, data = buildRaw(petId)
+	finishModel(model, data.scale, data.isFloating)
 	return model
 end
 
@@ -807,18 +841,18 @@ function SculptBuilder.buildFusion(look: SculptLook): Model?
 	if not hostInfo then
 		return nil
 	end
-	local model, sculpt = buildRaw(look.host)
+	local model, data = buildRaw(look.host)
 	if look.coat then
 		recolorCoat(model, hostInfo.coat, look.coat)
 	end
 	for _, slot in Sculpt.SLOTS do
 		local donorId = look.grafts[slot]
 		if donorId and donorId ~= look.host then
-			graftSlot(model, sculpt.sockets, slot, donorId)
+			graftSlot(model, data.sockets, slot, donorId)
 		end
 	end
 	limitLights(model)
-	finishModel(model, sculpt.scale, sculpt.isFloating)
+	finishModel(model, data.scale, data.isFloating)
 	return model
 end
 
