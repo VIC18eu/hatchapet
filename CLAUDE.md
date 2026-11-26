@@ -68,6 +68,9 @@ other through the `services` registry passed to `init`.
 
 - `DataService` — DataStore profile (`createDefaultData` is the schema; new keys are added
   by `reconcile`). DataStores drop nil keys, so "empty" optional values use `false`.
+  Raising `PROGRESS_RESET_VERSION` wipes everyone's progress on their next load (keeps
+  `KEPT_ON_RESET`: receipts, Crystal Mine, tutorial, spin settings; game passes live on
+  Roblox). Pair it with a new `LeaderboardService` store name.
   Never store Vector3/Color3 in data (use arrays / hex strings).
 - `StateService` — sends a batched state snapshot to the client (`markDirty`); extra fields
   via `registerProvider`. Money-like numbers go through player attributes instead.
