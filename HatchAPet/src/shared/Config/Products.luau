@@ -15,6 +15,8 @@
 	  - "ONLY ONCE" items really are one per player (tracked in data.purchasedOnce).
 ]]
 
+local Rarities = require(script.Parent.Rarities)
+
 export type GamePass = {
 	key: string,
 	id: number,
@@ -155,7 +157,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 		icon = "🎁",
 		color = Color3.fromRGB(255, 80, 170),
 		category = "Bundle",
-		minimumRarityOrder = 4,
+		minimumRarityOrder = Rarities.getOrder("Epic"),
 		incomeMinutes = 120,
 		minimumMoney = 10_000,
 		crystals = 250,
@@ -265,12 +267,12 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 		key = "CrateMythic",
 		id = 3735467857,
 		displayName = "Mythic Crate",
-		description = "A DNA that is Mythic or GOD!",
+		description = "A DNA that is Mythic or better!",
 		robuxPrice = 999,
 		icon = "🔥",
 		color = Color3.fromRGB(255, 46, 99),
 		category = "Crate",
-		minimumRarityOrder = 6,
+		minimumRarityOrder = Rarities.getOrder("Mythic"),
 		isPaidRandom = true,
 	},
 	{
@@ -282,7 +284,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 		icon = "👑",
 		color = Color3.fromRGB(255, 196, 0),
 		category = "Crate",
-		minimumRarityOrder = 5,
+		minimumRarityOrder = Rarities.getOrder("Legendary"),
 		isPaidRandom = true,
 	},
 	{
@@ -294,7 +296,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 		icon = "💜",
 		color = Color3.fromRGB(155, 77, 255),
 		category = "Crate",
-		minimumRarityOrder = 4,
+		minimumRarityOrder = Rarities.getOrder("Epic"),
 		isPaidRandom = true,
 	},
 	{
@@ -306,7 +308,7 @@ local DEVELOPER_PRODUCTS: { DeveloperProduct } = {
 		icon = "💙",
 		color = Color3.fromRGB(30, 144, 255),
 		category = "Crate",
-		minimumRarityOrder = 3,
+		minimumRarityOrder = Rarities.getOrder("Rare"),
 		isPaidRandom = true,
 	},
 	{

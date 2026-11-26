@@ -17,9 +17,9 @@ local Rarities = require(script.Parent.Rarities)
 
 local MAX_OFFERS = 3
 -- Legendary and up are protected from an accidental skip.
-local CONFIRM_SKIP_MIN_RARITY_ORDER = 5
+local CONFIRM_SKIP_MIN_RARITY_ORDER = Rarities.getOrder("Legendary")
 -- Auto spin stops on Epic and up until the player chooses otherwise.
-local DEFAULT_AUTO_STOP_MIN_RARITY_ORDER = 4
+local DEFAULT_AUTO_STOP_MIN_RARITY_ORDER = Rarities.getOrder("Epic")
 
 local function createDefaultSettings()
 	local autoSpinStopAt = {}

@@ -54,6 +54,7 @@ return table.freeze({
 		81200237742121, -- Common
 		124959903033615, -- Uncommon
 		92611261051170, -- Rare
+		92611261051170, -- Super Rare
 		85343009717356, -- Epic
 		81975878080511, -- Legendary+
 	},

@@ -20,20 +20,20 @@ local Economy = {
 
 	PEN_START_CAPACITY = 5,
 	PEN_MAX_CAPACITY = 30,
-	PEN_BASE_EXPANSION_COST = 30_000,
-	PEN_EXPANSION_COST_GROWTH = 1.7,
+	PEN_BASE_EXPANSION_COST = 20_000,
+	PEN_EXPANSION_COST_GROWTH = 1.6,
 
 	INCUBATOR_START_COUNT = 1,
 	INCUBATOR_MAX_COUNT = 7,
 	-- Cost of owning N incubators: any locked incubator can be bought, and the
 	-- price depends only on how many the player already owns (index = new count).
 	INCUBATOR_COSTS = {
-		[2] = 1_000,
-		[3] = 25_000,
-		[4] = 500_000,
-		[5] = 10_000_000,
-		[6] = 250_000_000,
-		[7] = 5_000_000_000,
+		[2] = 500,
+		[3] = 10_000,
+		[4] = 150_000,
+		[5] = 3_000_000,
+		[6] = 80_000_000,
+		[7] = 2_000_000_000,
 	},
 	-- Other players can help an incubating DNA once, cutting this share of its total time.
 	INCUBATOR_HELP_TIME_REDUCTION = 0.25,
@@ -42,7 +42,7 @@ local Economy = {
 
 	LUCK_MAX_LEVEL = 10,
 	LUCK_BASE_COST = 2_500,
-	LUCK_COST_GROWTH = 6,
+	LUCK_COST_GROWTH = 5,
 	LUCK_BONUS_PER_LEVEL = 0.05,
 
 	DNA_INVENTORY_CAP = 25,

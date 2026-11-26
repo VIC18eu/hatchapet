@@ -109,15 +109,15 @@ end
 
 --[[
 	What a hatched pet is worth: its income over its rarity's payback time, i.e. the DNA
-	price scaled by weight and modifiers. Fusions have no rarity and use the longest
-	payback time (that of the top rarity); fusing costs far more than this, so selling
-	fusions can never be farmed.
+	price scaled by weight and modifiers. Fusions have no rarity and use
+	Fusion.VALUE_PAYBACK_SECONDS; fusing costs far more than this, so selling fusions can
+	never be farmed.
 ]]
 function PetMath.getPetValue(pet: PetRecord): number
 	local species = Pets.ById[pet.petId]
 	local paybackSeconds = if species and type(pet.fusion) ~= "table"
 		then Rarities.get(species.rarityId).paybackSeconds
-		else Rarities.List[#Rarities.List].paybackSeconds
+		else FusionConfig.VALUE_PAYBACK_SECONDS
 	return math.min(PetMath.getPetIncome(pet) * paybackSeconds, MAX_VALUE)
 end
 
@@ -139,13 +139,13 @@ function PetMath.getRarityOf(petId: string)
 end
 
 --[[
-	Luck factor >= 1. Each rarity's spin weight is multiplied by luckFactor^(order - 1),
-	so luck barely touches Uncommon but strongly boosts Mythic/GOD.
+	Luck factor >= 1. Each rarity's spin weight is multiplied by luckFactor^luckPower
+	(Config/Rarities), so luck barely touches Uncommon and boosts the top tiers most.
 ]]
 function PetMath.getRarityWeights(luckFactor: number): { [string]: number }
 	local weights = {}
 	for _, rarity in Rarities.List do
-		weights[rarity.id] = rarity.spinWeight * luckFactor ^ (rarity.order - 1)
+		weights[rarity.id] = rarity.spinWeight * luckFactor ^ rarity.luckPower
 	end
 	return weights
 end

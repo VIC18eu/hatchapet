@@ -33,6 +33,8 @@
 	UTC day (CrystalService.grantCapped).
 ]]
 
+local Rarities = require(script.Parent.Rarities)
+
 export type Trait = {
 	id: string,
 	displayName: string,
@@ -147,8 +149,14 @@ local Traits = {
 		CONTENT_WEIGHTS = { Money = 60, Crystals = 22, Dna = 18 },
 		MONEY_INCOME_SECONDS = 180,
 		CRYSTALS = { 2, 3, 4, 5, 6 },
-		-- Minimum DNA rarity order (Config/Rarities): 3 = Rare, 4 = Epic, 5 = Legendary.
-		DNA_MIN_RARITY = { 3, 3, 4, 4, 5 },
+		-- Minimum DNA rarity order per level (Config/Rarities).
+		DNA_MIN_RARITY = {
+			Rarities.getOrder("Rare"),
+			Rarities.getOrder("SuperRare"),
+			Rarities.getOrder("SuperRare"),
+			Rarities.getOrder("Epic"),
+			Rarities.getOrder("Legendary"),
+		},
 	},
 
 	WISH = {

@@ -16,6 +16,8 @@
 	about a week of play, Slot 3 (1000 💎) a few weeks. Robux only makes it faster.
 ]]
 
+local Rarities = require(script.Parent.Rarities)
+
 export type Reward = {
 	kind: "Money" | "Dna" | "Crystals",
 	incomeMinutes: number?,
@@ -52,29 +54,33 @@ export type AchievementDefinition = {
 local MINUTE = 60
 local HOUR = 3600
 
+local ORDER_RARE = Rarities.getOrder("Rare")
+local ORDER_EPIC = Rarities.getOrder("Epic")
+local ORDER_LEGENDARY = Rarities.getOrder("Legendary")
+
 local DAILY_REWARDS: { Reward } = {
 	{ kind = "Money", incomeMinutes = 5, minimum = 500 },
 	{ kind = "Money", incomeMinutes = 10, minimum = 1_000, crystals = 5 },
-	{ kind = "Dna", minimumRarityOrder = 3 },
+	{ kind = "Dna", minimumRarityOrder = ORDER_RARE },
 	{ kind = "Money", incomeMinutes = 20, minimum = 2_500, crystals = 10 },
-	{ kind = "Dna", minimumRarityOrder = 4 },
+	{ kind = "Dna", minimumRarityOrder = ORDER_EPIC },
 	{ kind = "Money", incomeMinutes = 45, minimum = 10_000, crystals = 15 },
-	{ kind = "Dna", minimumRarityOrder = 5, crystals = 40 },
+	{ kind = "Dna", minimumRarityOrder = ORDER_LEGENDARY, crystals = 40 },
 }
 
 local PLAYTIME_GIFTS: { { seconds: number, reward: Reward } } = {
 	{ seconds = 5 * MINUTE, reward = { kind = "Money", incomeMinutes = 3, minimum = 300 } },
 	{ seconds = 10 * MINUTE, reward = { kind = "Money", incomeMinutes = 5, minimum = 600 } },
-	{ seconds = 20 * MINUTE, reward = { kind = "Dna", minimumRarityOrder = 3 } },
+	{ seconds = 20 * MINUTE, reward = { kind = "Dna", minimumRarityOrder = ORDER_RARE } },
 	{ seconds = 30 * MINUTE, reward = { kind = "Money", incomeMinutes = 10, minimum = 2_000, crystals = 5 } },
 	{ seconds = 45 * MINUTE, reward = { kind = "Money", incomeMinutes = 15, minimum = 5_000 } },
-	{ seconds = 60 * MINUTE, reward = { kind = "Dna", minimumRarityOrder = 4, crystals = 10 } },
+	{ seconds = 60 * MINUTE, reward = { kind = "Dna", minimumRarityOrder = ORDER_EPIC, crystals = 10 } },
 }
 
 -- Codes are case-insensitive; keys must be UPPERCASE.
 local CODES: { [string]: Reward } = {
 	RELEASE = { kind = "Money", incomeMinutes = 10, minimum = 1_000 },
-	HATCH = { kind = "Dna", minimumRarityOrder = 3 },
+	HATCH = { kind = "Dna", minimumRarityOrder = ORDER_RARE },
 	CRYSTALS = { kind = "Crystals", crystals = 50 },
 }
 
@@ -87,7 +93,7 @@ local QUEST_POOL: { QuestDefinition } = {
 	{ id = "Hatch4", stat = "Hatches", description = "Hatch 4 pets", target = 4,
 		reward = { kind = "Money", incomeMinutes = 15, minimum = 2_000, crystals = 5 } },
 	{ id = "Hatch10", stat = "Hatches", description = "Hatch 10 pets", target = 10,
-		reward = { kind = "Dna", minimumRarityOrder = 3, crystals = 8 } },
+		reward = { kind = "Dna", minimumRarityOrder = ORDER_RARE, crystals = 8 } },
 	{ id = "BuyDna6", stat = "DnaBought", description = "Buy 6 DNA", target = 6,
 		reward = { kind = "Money", incomeMinutes = 10, minimum = 1_000, crystals = 5 } },
 	{ id = "HatchRare2", stat = "RareHatches", description = "Hatch 2 Rare or better pets", target = 2,
@@ -110,13 +116,13 @@ local QUEST_POOL: { QuestDefinition } = {
 -- Weekly quests: WEEKLY_QUESTS_COUNT of these each week (weeks start on Monday, UTC).
 local WEEKLY_POOL: { QuestDefinition } = {
 	{ id = "WeekHatch40", stat = "Hatches", description = "Hatch 40 pets", target = 40,
-		reward = { kind = "Dna", minimumRarityOrder = 4, crystals = 30 } },
+		reward = { kind = "Dna", minimumRarityOrder = ORDER_EPIC, crystals = 30 } },
 	{ id = "WeekSpin600", stat = "Spins", description = "Spin the DNA machine 600 times", target = 600,
 		reward = { kind = "Money", incomeMinutes = 60, minimum = 10_000, crystals = 25 } },
 	{ id = "WeekRare12", stat = "RareHatches", description = "Hatch 12 Rare or better pets", target = 12,
 		reward = { kind = "Money", incomeMinutes = 45, minimum = 10_000, crystals = 30 } },
 	{ id = "WeekEpic4", stat = "EpicHatches", description = "Hatch 4 Epic or better pets", target = 4,
-		reward = { kind = "Dna", minimumRarityOrder = 4, crystals = 30 } },
+		reward = { kind = "Dna", minimumRarityOrder = ORDER_EPIC, crystals = 30 } },
 	{ id = "WeekHelp10", stat = "IncubatorHelps", description = "Help 10 other players' incubators", target = 10,
 		reward = { kind = "Money", incomeMinutes = 30, minimum = 5_000, crystals = 25 } },
 	{ id = "WeekPlay3h", stat = "PlaySeconds", description = "Play for 3 hours", target = 3 * HOUR,
@@ -125,14 +131,14 @@ local WEEKLY_POOL: { QuestDefinition } = {
 		targetIncomeMinutes = 3 * 60, targetMinimum = 50_000,
 		reward = { kind = "Money", incomeMinutes = 60, minimum = 10_000, crystals = 25 } },
 	{ id = "WeekFuse3", stat = "Fusions", description = "Collect 3 fusions", target = 3, requires = "fusion",
-		reward = { kind = "Dna", minimumRarityOrder = 5, crystals = 40 } },
+		reward = { kind = "Dna", minimumRarityOrder = ORDER_LEGENDARY, crystals = 40 } },
 	{ id = "WeekTrade3", stat = "Trades", description = "Complete 3 trades", target = 3, requires = "trade",
 		reward = { kind = "Money", incomeMinutes = 30, minimum = 5_000, crystals = 25 } },
 }
 
 -- Claimed once all of the day's / week's quests are claimed.
 local DAILY_BONUS: Reward = { kind = "Money", incomeMinutes = 15, minimum = 2_000, crystals = 25 }
-local WEEKLY_BONUS: Reward = { kind = "Dna", minimumRarityOrder = 5, crystals = 100 }
+local WEEKLY_BONUS: Reward = { kind = "Dna", minimumRarityOrder = ORDER_LEGENDARY, crystals = 100 }
 
 -- Achievements: permanent goals with tiers; each tier pays crystals once.
 local ACHIEVEMENTS: { AchievementDefinition } = {
@@ -145,7 +151,7 @@ local ACHIEVEMENTS: { AchievementDefinition } = {
 	{ id = "EpicHunter", stat = "EpicHatches", icon = "💜", title = "Epic Hunter", description = "Hatch {n} Epic or better pets",
 		tiers = { { target = 3, crystals = 15 }, { target = 25, crystals = 30 }, { target = 100, crystals = 60 }, { target = 500, crystals = 120 } } },
 	{ id = "Collector", stat = "SpeciesDiscovered", icon = "📖", title = "Collector", description = "Discover {n} species in the Index",
-		tiers = { { target = 5, crystals = 10 }, { target = 12, crystals = 25 }, { target = 20, crystals = 50 }, { target = 30, crystals = 100 } } },
+		tiers = { { target = 5, crystals = 10 }, { target = 15, crystals = 25 }, { target = 30, crystals = 50 }, { target = 45, crystals = 100 }, { target = 55, crystals = 200 } } },
 	{ id = "Tycoon", stat = "TotalEarned", icon = "💰", title = "Tycoon", description = "Earn {n} in total",
 		tiers = { { target = 1e4, crystals = 10 }, { target = 1e6, crystals = 20 }, { target = 1e8, crystals = 40 }, { target = 1e10, crystals = 80 }, { target = 1e12, crystals = 150 } } },
 	{ id = "MadScientist", stat = "Fusions", icon = "🧪", title = "Mad Scientist", description = "Collect {n} fusions",

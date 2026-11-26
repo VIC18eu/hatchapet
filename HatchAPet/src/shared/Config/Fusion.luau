@@ -17,24 +17,31 @@
 	  duration    = min(BASE_DURATION + (tier - 1) * DURATION_PER_TIER, MAX_DURATION)
 ]]
 
+local Rarities = require(script.Parent.Rarities)
+
 local HOUR = 3600
 local MINUTE = 60
 
 local Fusion = {
-	-- Only Legendary-or-better pets (and fusions) can be fused: this is late game content.
-	MIN_RARITY_ORDER = 5,
+	-- Super Rare-or-better pets (and fusions) can be fused, so fusing starts in the mid game
+	-- and keeps lower-tier pets worth keeping.
+	MIN_RARITY_ORDER = Rarities.getOrder("SuperRare"),
 
 	INCOME_BONUS_BASE = 1.5,
 	INCOME_BONUS_PER_TIER = 0.05,
 	INCOME_BONUS_MAX = 2.5,
 
-	COST_INCOME_SECONDS = 3 * HOUR,
+	COST_INCOME_SECONDS = 2 * HOUR,
 	COST_TIER_GROWTH = 1.1,
-	MIN_COST = 1_000_000,
+	MIN_COST = 25_000,
 
-	BASE_DURATION_SECONDS = 2 * HOUR,
+	BASE_DURATION_SECONDS = 1 * HOUR,
 	DURATION_PER_TIER_SECONDS = 20 * MINUTE,
 	MAX_DURATION_SECONDS = 6 * HOUR,
+
+	-- What a fused pet is worth (selling, see PetMath.getPetValue): its income over this
+	-- many seconds. Far below the fusion cost, so fusing to sell can never be farmed.
+	VALUE_PAYBACK_SECONDS = 1 * HOUR,
 
 	-- Cancelling gives the pets back and refunds this share of the price.
 	CANCEL_REFUND_RATE = 0.5,

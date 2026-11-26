@@ -20,6 +20,7 @@
 ]]
 
 local NumberFormat = require(script.Parent.Parent.Util.NumberFormat)
+local Rarities = require(script.Parent.Rarities)
 
 local MINUTE = 60
 local HOUR = 3600
@@ -83,7 +84,7 @@ local SHOP_ITEMS: { ShopItem } = {
 		color = Color3.fromRGB(30, 144, 255),
 		-- Same value as the R$49 Rare Crate at the smallest pack's rate.
 		crystalPrice = 250,
-		minimumRarityOrder = 3,
+		minimumRarityOrder = Rarities.getOrder("Rare"),
 		isPaidRandom = true,
 	},
 	{
@@ -95,7 +96,7 @@ local SHOP_ITEMS: { ShopItem } = {
 		color = Color3.fromRGB(155, 77, 255),
 		-- Same value as the R$129 Epic Crate at the smallest pack's rate.
 		crystalPrice = 650,
-		minimumRarityOrder = 4,
+		minimumRarityOrder = Rarities.getOrder("Epic"),
 		isPaidRandom = true,
 	},
 }

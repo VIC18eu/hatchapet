@@ -33,6 +33,7 @@ local Modifiers = require(Shared.Config.Modifiers)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
+local Rarities = require(Shared.Config.Rarities)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
@@ -200,10 +201,10 @@ local function hatch(player: Player, number: number)
 
 	data.stats.Hatches += 1
 	local rarityOrder = PetMath.getRarityOf(pet.petId).order
-	if rarityOrder >= 3 then
+	if rarityOrder >= Rarities.getOrder("Rare") then
 		data.stats.RareHatches += 1
 	end
-	if rarityOrder >= 4 then
+	if rarityOrder >= Rarities.getOrder("Epic") then
 		data.stats.EpicHatches += 1
 	end
 	if next(pet.modifiers) ~= nil then
