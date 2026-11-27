@@ -10,17 +10,17 @@
 	(Config/Traits) one level higher than the best parent's. Two different categories
 	make a Hybrid that keeps the parents' abilities (at most MAX_PER_PET) without levelling.
 
-	Looks:
-	  - Sculpted parents (Epic and above, or fusions of them): the result is one parent's
-	    hand-made sculpt (the host) with body slots taken from the other parent's sculpt
-	    (horns/crowns, wings, tail, back, aura; see PetFactory/SculptBuilder) and
-	    sometimes the other parent's coat colour. The host is the dominant parent's.
-	    A voxel parent (Super Rare) paired with a sculpted one passes on its colour.
-	  - Two voxel parents: combined slot by slot (see PetFactory/FeatureCatalog): the
-	    body plan comes from one parent, colours and features from both, and every
-	    feature is checked against the body it lands on.
-	Either way fused pets never have floating or doubled parts, and fusions of fusions
-	work the same way, forever: a fusion stores its own look, not its ancestry.
+	Looks: every species is a sculpt (hand-sculpted for Epic and above, its voxel model with
+	fusion slots for Super Rare and below; see PetFactory/SculptBuilder). The result is the
+	dominant parent's sculpt (the host) with body slots taken from the other parent
+	(horns/crowns, wings, tail, back, aura) and sometimes the other parent's coat colour.
+	Only grafts that fit whole are picked, so fused pets never have floating or doubled
+	parts, and fusions of fusions work the same way, forever: a fusion stores its own look
+	(host + grafts), not its ancestry.
+
+	Old fusions of two voxel pets (made before every species became a sculpt) keep their
+	voxel look; as parents they count as the sculpt of a lineage species with their body
+	plan, showing the lineage species whose parts they wear (describeVoxelFusion).
 ]]
 
 local Shared = script.Parent
@@ -33,7 +33,6 @@ local Pets = require(Config.Pets)
 local Traits = require(Config.Traits)
 local PetMath = require(Shared.PetMath)
 local PetInfo = require(Shared.PetInfo)
-local ArchetypeProportions = require(Shared.PetFactory.ArchetypeProportions)
 local FeatureCatalog = require(Shared.PetFactory.FeatureCatalog)
 local LookCodec = require(Shared.PetFactory.LookCodec)
 local PetAppearances = require(Shared.PetFactory.PetAppearances)
@@ -59,9 +58,7 @@ type SculptGenes = {
 type ParentGenes = {
 	pet: PetMath.PetRecord,
 	name: string,
-	-- Exactly one of these is set: voxel pets have an appearance, sculpted ones sculpt genes.
-	appearance: LookCodec.Appearance?,
-	sculpt: SculptGenes?,
+	sculpt: SculptGenes,
 	-- Main body colour (what a fusion inherits as a coat).
 	coatColor: Color3,
 	rawIncome: number,
@@ -70,21 +67,8 @@ type ParentGenes = {
 	lineage: { string },
 }
 
-type FeatureCandidate = { name: string, origin: number }
-
-local DOMINANT, RECESSIVE = 1, 2
 -- The parent that earns more is a bit more likely to pass on its body plan.
 local DOMINANCE_RICHER_CHANCE = 0.6
-local SAME_ARCHETYPE_BLEND = { 0.25, 0.75 }
-local SIZE_VARIATION = { 0.95, 1.07 }
--- A lone parent's feature is inherited with this chance (both parents always contribute).
-local SINGLE_FEATURE_KEEP_CHANCE = 0.85
-local RECESSIVE_FIRST_CHANCE = 0.45
-local MAX_FEATURES = 12
-local RECESSIVE_HEAD_COLOR_CHANCE = 0.35
-local RECESSIVE_ACCENT_CHANCE = 0.6
-local MIN_COLOR_DISTANCE = 0.18
-local HEADED_ARCHETYPES = { quadruped = true, biped = true, dino = true, lowlong = true }
 -- Sculpted fusions: chance that the other parent's part takes an empty slot of the host,
 -- or replaces one the host already shows.
 local GRAFT_EMPTY_SLOT_CHANCE = 0.65
@@ -134,35 +118,7 @@ local function colorDistance(first: Color3, second: Color3): number
 	return math.sqrt(red * red + green * green + blue * blue)
 end
 
-local function pickDistinctColor(reference: Color3, candidates: { Color3? }): Color3
-	local fallback = nil
-	for _, candidate in candidates do
-		if candidate then
-			fallback = fallback or candidate
-			if colorDistance(candidate, reference) >= MIN_COLOR_DISTANCE then
-				return candidate
-			end
-		end
-	end
-	return fallback or reference
-end
-
-local function hasFeet(appearance: LookCodec.Appearance): boolean
-	local archetype = appearance.archetype
-	if archetype == "blob" or archetype == "floater" then
-		return false
-	end
-	-- Dinos always grow legs; other walkers have none at leg height 0.
-	return archetype == "dino" or appearance.proportions.legHeight > 0
-end
-
 -- Parents -------------------------------------------------------------------------------
-
-local function getSpeciesAppearance(petId: string): LookCodec.Appearance
-	local appearance = PetAppearances[petId]
-	assert(appearance, `No appearance defined for pet {petId}`)
-	return LookCodec.decode(LookCodec.encode(appearance))
-end
 
 -- Slot -> species shown there, for a sculpted host with `grafts` (invalid grafts ignored).
 local function describeSculpt(host: string, grafts: { [string]: string }, coat: Color3?): SculptGenes
@@ -179,40 +135,70 @@ local function describeSculpt(host: string, grafts: { [string]: string }, coat: 
 	return { host = host, slots = slots, coat = coat }
 end
 
--- Voxel appearance or sculpt genes of a pet, plus its main body colour.
-local function describeLook(pet: PetMath.PetRecord): (LookCodec.Appearance?, SculptGenes?, Color3)
+--[[
+	Sculpt genes of an old voxel fusion (see the header): the host is a lineage species with
+	the fusion's body plan, and each slot shows the lineage species owning the feature the
+	fusion wears there. Lineage is sorted, so this is deterministic.
+]]
+local function describeVoxelFusion(appearance: LookCodec.Appearance, lineage: { string }): SculptGenes
+	local host = nil
+	for _, petId in lineage do
+		local species = PetAppearances[petId]
+		if species and species.archetype == appearance.archetype then
+			host = petId
+			break
+		end
+	end
+	host = host or lineage[1] or Pets.List[1].id
+	local grafts = {}
+	for _, featureName in appearance.features do
+		local slot = FeatureCatalog.getSculptSlot(featureName)
+		if slot and not grafts[slot] then
+			for _, petId in lineage do
+				local species = PetAppearances[petId]
+				if species and table.find(species.features, featureName) then
+					grafts[slot] = petId
+					break
+				end
+			end
+		end
+	end
+	return describeSculpt(host, grafts, appearance.palette.primary)
+end
+
+local function getLineage(fusion: PetMath.FusionData): { string }
+	local lineage = {}
+	for _, petId in (if type(fusion.lineage) == "table" then fusion.lineage else {}) do
+		if type(petId) == "string" and Pets.ById[petId] then
+			table.insert(lineage, petId)
+		end
+	end
+	return lineage
+end
+
+-- Sculpt genes of a pet, plus its main body colour.
+local function describeLook(pet: PetMath.PetRecord): (SculptGenes, Color3)
 	if PetInfo.isFusion(pet) then
-		local look = (pet.fusion :: PetMath.FusionData).look
-		local sculptLook = LookCodec.decodeSculpt(look)
+		local fusion = pet.fusion :: PetMath.FusionData
+		local sculptLook = LookCodec.decodeSculpt(fusion.look)
 		if sculptLook then
 			local hostInfo = SculptBuilder.getInfo(sculptLook.host) :: SculptBuilder.SculptInfo
-			return nil, describeSculpt(sculptLook.host, sculptLook.grafts, sculptLook.coat), sculptLook.coat or hostInfo.coat
+			return describeSculpt(sculptLook.host, sculptLook.grafts, sculptLook.coat), sculptLook.coat or hostInfo.coat
 		end
-		local appearance = LookCodec.decode(look)
-		return appearance, nil, appearance.palette.primary
+		local appearance = LookCodec.decode(fusion.look)
+		return describeVoxelFusion(appearance, getLineage(fusion)), appearance.palette.primary
 	end
-	local info = SculptBuilder.getInfo(pet.petId)
-	if info then
-		return nil, describeSculpt(pet.petId, {}, nil), info.coat
-	end
-	local appearance = getSpeciesAppearance(pet.petId)
-	return appearance, nil, appearance.palette.primary
+	local info = SculptBuilder.getInfo(pet.petId) :: SculptBuilder.SculptInfo
+	return describeSculpt(pet.petId, {}, nil), info.coat
 end
 
 local function describeParent(pet: PetMath.PetRecord): ParentGenes
-	local appearance, sculpt, coatColor = describeLook(pet)
+	local sculpt, coatColor = describeLook(pet)
 	if PetInfo.isFusion(pet) then
-		local fusion = pet.fusion :: PetMath.FusionData
-		local lineage = {}
-		for _, petId in (if type(fusion.lineage) == "table" then fusion.lineage else {}) do
-			if type(petId) == "string" and Pets.ById[petId] then
-				table.insert(lineage, petId)
-			end
-		end
+		local lineage = getLineage(pet.fusion :: PetMath.FusionData)
 		return {
 			pet = pet,
 			name = PetInfo.getDisplayName(pet),
-			appearance = appearance,
 			sculpt = sculpt,
 			coatColor = coatColor,
 			rawIncome = PetMath.getPetRawIncome(pet),
@@ -224,7 +210,6 @@ local function describeParent(pet: PetMath.PetRecord): ParentGenes
 	return {
 		pet = pet,
 		name = PetInfo.getDisplayName(pet),
-		appearance = appearance,
 		sculpt = sculpt,
 		coatColor = coatColor,
 		rawIncome = PetMath.getPetRawIncome(pet),
@@ -304,194 +289,14 @@ end
 
 -- Looks ---------------------------------------------------------------------------------
 
-local function mixProportions(dominant: LookCodec.Appearance, recessive: LookCodec.Appearance, random: Random)
-	local archetype = dominant.archetype
-	local body, head, legHeight = dominant.proportions.bodySize, dominant.proportions.headSize, dominant.proportions.legHeight
-	if recessive.archetype == archetype then
-		local blend = random:NextNumber(SAME_ARCHETYPE_BLEND[1], SAME_ARCHETYPE_BLEND[2])
-		body = body:Lerp(recessive.proportions.bodySize, blend)
-		head = head:Lerp(recessive.proportions.headSize, blend)
-		legHeight += (recessive.proportions.legHeight - legHeight) * blend
-	end
-	local variation = Vector3.new(
-		random:NextNumber(SIZE_VARIATION[1], SIZE_VARIATION[2]),
-		random:NextNumber(SIZE_VARIATION[1], SIZE_VARIATION[2]),
-		random:NextNumber(SIZE_VARIATION[1], SIZE_VARIATION[2])
-	)
-	return ArchetypeProportions.clamp(archetype, {
-		bodySize = body * variation,
-		headSize = head,
-		legHeight = legHeight,
-	})
-end
-
-local function mixPalette(archetype: string, dominant: { [string]: Color3 }, recessive: { [string]: Color3 }, random: Random)
-	local primary = dominant.primary
-	local secondaryOrder = if random:NextNumber() < 0.5
-		then { recessive.secondary, recessive.primary, dominant.secondary }
-		else { recessive.primary, recessive.secondary, dominant.secondary }
-	local accentOrder = if random:NextNumber() < RECESSIVE_ACCENT_CHANCE
-		then { recessive.accent, dominant.accent, recessive.secondary }
-		else { dominant.accent, recessive.accent, recessive.secondary }
-
-	local palette = {
-		primary = primary,
-		secondary = pickDistinctColor(primary, secondaryOrder),
-		accent = pickDistinctColor(primary, accentOrder),
-		eye = dominant.eye or recessive.eye,
-		legs = dominant.legs,
-		ears = dominant.ears,
-		head = dominant.head,
-	}
-	-- Two-tone fusions: sometimes the head takes the other parent's main colour.
-	if HEADED_ARCHETYPES[archetype] and random:NextNumber() < RECESSIVE_HEAD_COLOR_CHANCE then
-		if colorDistance(recessive.primary, primary) >= MIN_COLOR_DISTANCE then
-			palette.head = recessive.primary
-			palette.ears = nil
-		end
-	end
-	return palette
-end
-
-local function collectCandidates(parents: { LookCodec.Appearance }, archetype: string, canUseFeet: boolean, headBottom: number)
-	local bySlot: { [string]: { FeatureCandidate } } = {}
-	local seen: { [string]: boolean } = {}
-	for origin, appearance in parents do
-		for _, featureName in appearance.features do
-			local info = FeatureCatalog.get(featureName)
-			if info and not seen[featureName] and FeatureCatalog.isCompatible(featureName, archetype, canUseFeet, headBottom) then
-				seen[featureName] = true
-				bySlot[info.slot] = bySlot[info.slot] or {}
-				table.insert(bySlot[info.slot], { name = featureName, origin = origin })
-			end
-		end
-	end
-	return bySlot
-end
-
-local function countOrigins(candidates: { FeatureCandidate }): (boolean, boolean)
-	local hasDominant, hasRecessive = false, false
-	for _, candidate in candidates do
-		if candidate.origin == DOMINANT then
-			hasDominant = true
-		else
-			hasRecessive = true
-		end
-	end
-	return hasDominant, hasRecessive
-end
-
--- Adds the first compatible feature of `origin` when that parent shows nothing yet.
-local function ensureContribution(chosen: { FeatureCandidate }, bySlot, origin: number, random: Random)
-	for _, entry in chosen do
-		if entry.origin == origin then
-			return
-		end
-	end
-	local options = {}
-	for _, slot in FeatureCatalog.SLOTS do
-		for _, candidate in bySlot[slot.id] or {} do
-			if candidate.origin == origin then
-				table.insert(options, candidate)
-			end
-		end
-	end
-	if #options == 0 then
-		return
-	end
-	local pick = options[random:NextInteger(1, #options)]
-	local pickSlot = (FeatureCatalog.get(pick.name) :: FeatureCatalog.FeatureInfo).slot
-	-- Replace a feature in the same slot if the slot is full, otherwise just add it.
-	local inSlot = {}
-	for index, entry in chosen do
-		if (FeatureCatalog.get(entry.name) :: FeatureCatalog.FeatureInfo).slot == pickSlot then
-			table.insert(inSlot, index)
-		end
-	end
-	if #inSlot >= FeatureCatalog.getSlotLimit(pickSlot) then
-		chosen[inSlot[1]] = pick
-	else
-		table.insert(chosen, pick)
-	end
-end
-
-local function mixFeatures(dominant: LookCodec.Appearance, recessive: LookCodec.Appearance, body: LookCodec.Appearance, random: Random): { string }
-	local headBottom = ArchetypeProportions.getHeadBottom(body.archetype, body.proportions)
-	local bySlot = collectCandidates({ dominant, recessive }, body.archetype, hasFeet(body), headBottom)
-	local chosen: { FeatureCandidate } = {}
-
-	for _, slot in FeatureCatalog.SLOTS do
-		local candidates = bySlot[slot.id]
-		if candidates then
-			local hasDominant, hasRecessive = countOrigins(candidates)
-			local ordered = table.clone(candidates)
-			if hasDominant and hasRecessive and random:NextNumber() < RECESSIVE_FIRST_CHANCE then
-				table.sort(ordered, function(first, second)
-					return first.origin > second.origin
-				end)
-			end
-			local keepChance = if hasDominant and hasRecessive then 1 else SINGLE_FEATURE_KEEP_CHANCE
-			local taken = 0
-			for _, candidate in ordered do
-				if taken >= slot.maxFeatures then
-					break
-				end
-				if random:NextNumber() < keepChance then
-					table.insert(chosen, candidate)
-					taken += 1
-				end
-			end
-		end
-	end
-
-	ensureContribution(chosen, bySlot, DOMINANT, random)
-	ensureContribution(chosen, bySlot, RECESSIVE, random)
-
-	-- Drop features whose partner is missing (a banana needs arms to hold it).
-	local names = {}
-	for _, entry in chosen do
-		table.insert(names, entry.name)
-	end
-	local valid = {}
-	for _, featureName in names do
-		local info = FeatureCatalog.get(featureName) :: FeatureCatalog.FeatureInfo
-		if not info.requires or table.find(names, info.requires) then
-			table.insert(valid, featureName)
-		end
-	end
-
-	local sorted = FeatureCatalog.sortForBuild(valid)
-	while #sorted > MAX_FEATURES do
-		table.remove(sorted)
-	end
-	return sorted
-end
-
-local function mixLooks(dominant: LookCodec.Appearance, recessive: LookCodec.Appearance, random: Random): LookCodec.Look
-	local archetype = dominant.archetype
-	local proportions = mixProportions(dominant, recessive, random)
-	local palette = mixPalette(archetype, dominant.palette, recessive.palette, random)
-	local appearance = {
-		archetype = archetype,
-		proportions = proportions,
-		palette = palette,
-		features = {},
-	}
-	appearance.features = mixFeatures(dominant, recessive, appearance, random)
-	return LookCodec.encode(appearance)
-end
-
 --[[
-	Sculpted fusion look: the host parent's sculpt (the dominant parent's, or the only
-	sculpted one) with slots taken from the other parent. The other parent always shows:
-	at least one of its body parts (horns, wings, tail, back), or else its aura and its
-	coat colour (always the coat, for a voxel parent). Only grafts that fit the host whole
+	Fusion look: the dominant parent's sculpt (the host) with slots taken from the other
+	parent. The other parent always shows: at least one of its body parts (horns, wings,
+	tail, back), or else its aura and its coat colour. Only grafts that fit the host whole
 	are picked (SculptBuilder.canGraft).
 ]]
-local function mixSculptLooks(dominant: ParentGenes, recessive: ParentGenes, random: Random): { [string]: any }
-	local hostParent = if dominant.sculpt then dominant else recessive
-	local otherParent = if hostParent == dominant then recessive else dominant
-	local hostGenes = hostParent.sculpt :: SculptGenes
+local function mixLooks(hostParent: ParentGenes, otherParent: ParentGenes, random: Random): { [string]: any }
+	local hostGenes = hostParent.sculpt
 	local otherGenes = otherParent.sculpt
 	local host = hostGenes.host
 	local hostInfo = SculptBuilder.getInfo(host) :: SculptBuilder.SculptInfo
@@ -506,7 +311,7 @@ local function mixSculptLooks(dominant: ParentGenes, recessive: ParentGenes, ran
 	for _, slot in Sculpt.SLOTS do
 		if hostInfo.sockets[slot] then
 			local own = hostGenes.slots[slot]
-			local other = otherGenes and otherGenes.slots[slot]
+			local other = otherGenes.slots[slot]
 			if other and not SculptBuilder.canGraft(host, slot, other) then
 				other = nil
 			end
@@ -524,8 +329,8 @@ local function mixSculptLooks(dominant: ParentGenes, recessive: ParentGenes, ran
 	end
 
 	-- No body part of the other parent shows: give it one, or else its aura and its coat.
-	local mustTakeCoat = otherGenes == nil
-	if otherGenes and not hasOtherPart then
+	local mustTakeCoat = false
+	if not hasOtherPart then
 		local options = {}
 		for _, slot in Sculpt.SLOTS do
 			local other = otherGenes.slots[slot]
@@ -673,9 +478,7 @@ function FusionGenetics.createResult(petA, petB): FusionResult
 	local recessive = if isRicherDominant then poorer else richer
 
 	local tier = math.max(genesFirst.tier, genesSecond.tier) + 1
-	local look = if dominant.sculpt or recessive.sculpt
-		then mixSculptLooks(dominant, recessive, random)
-		else mixLooks(dominant.appearance :: LookCodec.Appearance, recessive.appearance :: LookCodec.Appearance, random)
+	local look = mixLooks(dominant, recessive, random)
 
 	local modifiers = {}
 	for _, modifier in Modifiers.List do
