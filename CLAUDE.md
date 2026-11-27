@@ -183,6 +183,15 @@ touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
   Tutorial, AdminPanel. `ShopPanel.openTab(key)` / `openCrystals(missing)` open the shop
   from anywhere (e.g. "not enough crystals"). The shop's parts live in `UI/Shop/`
   (`ShopTabs`, `RobuxOffers`, `CrystalOffers`, `OfferCards`, `ShopValues`, `ShopSession`).
+  Big panels follow the same pattern: the entry module keeps the window and the flow, its
+  parts live in a sibling folder, with a `*Session` module for the state they share.
+  - `UI/Admin/`: one page per tab (`PlayersPage`, `ServerPage`, `BansPage`, `LogsPage`,
+    `AccountsPage`, each `build(page)` + `refresh()`), `ActionForm` (catalog buttons and
+    forms), `AdminSession` (permissions, `request`, `runAction`), `AdminWidgets`, `AdminText`.
+  - `UI/Spin/`: `SpinLayout` (controls per panel state), `SpinHelix`, `SpinOdds`,
+    `SpinOfferCards`, `SpinSettings` (overlay + group unlock), `SkipConfirm`, `SpinSession`.
+  - `UI/Fusion/`: `SlotBar`, `PickView`, `FusingView`, `LockedView`, `FusionCards`,
+    `FusionText`, `FusionSession` (selected slot/pets, two-tap confirmations, `invoke`).
 
 ## Key data shapes
 
@@ -323,6 +332,12 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   required from MCP are fresh copies too: start them in the same script run (their remote
   connections end with the run) and trigger a state snapshot with an action that marks
   data dirty (e.g. `givePet`; `giveMoney` only changes attributes).
+  Best: add the old version as a temporary `<Panel>Old.luau` (other `PANEL_NAME`) and diff
+  both GUI trees in the same run. To press buttons, clone the `Client` folder into a
+  temporary `ReplicatedStorage` folder in Edit and patch the clone's `Components` source to
+  record each `onClick` (Components and Remotes are frozen, so they can't be patched live);
+  patch `Remotes.getFunction(` the same way for fake server answers. Never keep weak-keyed
+  tables of Instances (the keys get collected). Delete the clone and the Old file after.
 - Script Sync: never turn an existing `X.luau` into a folder `X/init.luau` (it stops new
   scripts syncing until the root is relinked). Split a module by keeping `X.luau` as the
   entry point with its parts in a sibling folder (`UI/ShopPanel.luau` + `UI/Shop/`).
