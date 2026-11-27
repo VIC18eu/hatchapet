@@ -1,9 +1,13 @@
 --[[
-	SculptBuilder: builds hand-sculpted pets (Sculpts/), plain species and fusions.
+	SculptBuilder: builds every species and every fusion (old fusions of two voxel pets
+	aside, see PetFactory).
 
-	A sculpted fusion is the host parent's sculpt with some of its slots (see Sculpt:
-	Headgear, Wings, Tail, Back, Aura) replaced by the same slot of other sculpted species,
-	and optionally a new coat colour. Grafting a slot:
+	Every species is a sculpt: Epic and above are hand-sculpted (Sculpts/), Super Rare and
+	below are their voxel model with fusion slots and sockets (VoxelSculpt).
+
+	A fusion is the host parent's sculpt with some of its slots (see Sculpt: Headgear,
+	Wings, Tail, Back, Aura) replaced by the same slot of other species, and optionally a
+	new coat colour. Grafting a slot:
 	  1. removes the host's own parts of that slot (if any);
 	  2. copies the donor's parts, moved from the donor's socket to the host's socket and
 	     scaled by the ratio of the two sockets' sizes;
@@ -21,7 +25,7 @@
 	coat colour to FusionGenetics.
 
 	Sculpts come from the species models saved in the place (PetModelLibrary, editable in
-	Studio); species without one use their code sculpt (Sculpts/).
+	Studio); species without one use their code sculpt (Sculpts/ or VoxelSculpt).
 ]]
 
 local PetAppearances = require(script.Parent.PetAppearances)
@@ -29,6 +33,7 @@ local PetModelLibrary = require(script.Parent.PetModelLibrary)
 local Sculpt = require(script.Parent.Sculpt)
 local SculptGeometry = require(script.Parent.SculptGeometry)
 local Sculpts = require(script.Parent.Sculpts)
+local VoxelSculpt = require(script.Parent.VoxelSculpt)
 
 type Box = SculptGeometry.Box
 type SculptData = PetModelLibrary.SculptData
@@ -127,6 +132,9 @@ end
 
 -- Builds the code sculpt of `petId` at its authored size (before Sculpt.setScale).
 local function buildCodeRaw(petId: string): (Model, SculptData)
+	if not Sculpts[petId] then
+		return VoxelSculpt.build(petId)
+	end
 	local model = Instance.new("Model")
 	createRoot(model)
 	local appearance = PetAppearances[petId]
@@ -207,6 +215,10 @@ local function getTemplate(petId: string): Template?
 	end
 	if not SculptBuilder.hasSculpt(petId) then
 		return nil
+	end
+	if PetModelLibrary.getKind(petId) == "Voxel" then
+		-- Saved before voxel species became sculpts: fusions use the code look until it is upgraded.
+		warn(`[SculptBuilder] The Pet Gallery model of {petId} is an old voxel model; run PetGalleryExporter.upgradeVoxels() so fusions use it`)
 	end
 	local model, data = buildRaw(petId)
 	local slots = {}
@@ -781,7 +793,7 @@ end
 -- Public API ------------------------------------------------------------------------------
 
 function SculptBuilder.hasSculpt(petId: string): boolean
-	return Sculpts[petId] ~= nil or PetModelLibrary.getKind(petId) == "Sculpt"
+	return Sculpts[petId] ~= nil or VoxelSculpt.has(petId) or PetModelLibrary.getKind(petId) == "Sculpt"
 end
 
 --[[
@@ -789,13 +801,13 @@ end
 	Used by the gallery exporter to write the species models into the place.
 ]]
 function SculptBuilder.buildCodeSculpt(petId: string): (Model?, SculptData?)
-	if not Sculpts[petId] then
+	if not Sculpts[petId] and not VoxelSculpt.has(petId) then
 		return nil, nil
 	end
 	return buildCodeRaw(petId)
 end
 
--- Slots, sockets and coat colour of a sculpted species (nil for voxel species).
+-- Slots, sockets and coat colour of a species (nil for unknown ids).
 function SculptBuilder.getInfo(petId: string): SculptInfo?
 	local template = getTemplate(petId)
 	return if template then template.info else nil

@@ -8,9 +8,10 @@
 	breaking the model.
 
 	Two kinds of look:
-	  voxel  - archetype + proportions + palette + features (fusions of voxel pets)
-	  sculpt - { kind = "sculpt", host, grafts = { [slot] = petId }, coat? } (fusions with
-	           a hand-sculpted parent, built by SculptBuilder)
+	  sculpt - { kind = "sculpt", host, grafts = { [slot] = petId }, coat? } (every fusion,
+	           built by SculptBuilder)
+	  voxel  - archetype + proportions + palette + features (old fusions of two voxel pets,
+	           made before every species became a sculpt; built by VoxelBuilder)
 ]]
 
 local ArchetypeProportions = require(script.Parent.ArchetypeProportions)

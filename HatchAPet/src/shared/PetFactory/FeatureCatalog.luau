@@ -1,6 +1,11 @@
 --[[
-	Where every PetFeature lives on the body, used to combine two pets' features into
-	one coherent fusion.
+	Where every PetFeature lives on the body.
+
+	- `sculptSlot` is the fusion slot (see Sculpt: Headgear, Wings, Tail, Back, Aura) the
+	  feature's parts belong to when a voxel species is built as a sculpt (VoxelSculpt), so
+	  fusions can graft them. Features without one always stay with their pet.
+	The fields below only matter for old fusions of two voxel pets (made before every species
+	became a sculpt), whose looks still list features (LookCodec, VoxelBuilder):
 
 	- Each feature belongs to one slot. A slot holds at most `maxFeatures` features, so a
 	  fusion never gets two tails, two beaks or two sets of ears on top of each other.
@@ -16,6 +21,7 @@
 
 export type FeatureInfo = {
 	slot: string,
+	sculptSlot: string?,
 	archetypes: { string }?,
 	requires: string?,
 	needsFeet: boolean?,
@@ -55,7 +61,7 @@ local SLOTS: { { id: string, maxFeatures: number } } = {
 local FEATURES: { [string]: FeatureInfo } = {
 	-- Body material / shape changers
 	jelly = { slot = "bodyMaterial" },
-	whaleTail = { slot = "tailStock" },
+	whaleTail = { slot = "tailStock", sculptSlot = "Tail" },
 
 	-- Eyes
 	frogEyes = { slot = "eyes", archetypes = { "blob" } },
@@ -82,14 +88,14 @@ local FEATURES: { [string]: FeatureInfo } = {
 	eyeRings = { slot = "faceMark" },
 	cheeks = { slot = "cheeks" },
 
-	comb = { slot = "headTop" },
-	antennae = { slot = "headTop" },
-	hornSingle = { slot = "headTop" },
-	hornsBack = { slot = "headTop" },
-	crown = { slot = "headTop" },
-	halo = { slot = "headTop" },
-	hatOrange = { slot = "headTop" },
-	witchHat = { slot = "headTop" },
+	comb = { slot = "headTop", sculptSlot = "Headgear" },
+	antennae = { slot = "headTop", sculptSlot = "Headgear" },
+	hornSingle = { slot = "headTop", sculptSlot = "Headgear" },
+	hornsBack = { slot = "headTop", sculptSlot = "Headgear" },
+	crown = { slot = "headTop", sculptSlot = "Headgear" },
+	halo = { slot = "headTop", sculptSlot = "Headgear" },
+	hatOrange = { slot = "headTop", sculptSlot = "Headgear" },
+	witchHat = { slot = "headTop", sculptSlot = "Headgear" },
 
 	mane = { slot = "headBack", hangBelowHead = 0.6 },
 	maneRainbow = { slot = "headBack" },
@@ -102,22 +108,22 @@ local FEATURES: { [string]: FeatureInfo } = {
 
 	-- Body
 	belly = { slot = "belly" },
-	shell = { slot = "back", archetypes = NOT_BIPED },
-	snailShell = { slot = "back", archetypes = { "quadruped", "blob", "lowlong" } },
-	mushroomCap = { slot = "back", archetypes = { "blob" } },
-	spikes = { slot = "back", archetypes = NOT_BIPED },
-	glowSpikes = { slot = "back", archetypes = NOT_BIPED },
-	sail = { slot = "back", archetypes = NOT_BIPED },
-	glowSail = { slot = "back", archetypes = NOT_BIPED },
-	rockets = { slot = "back", archetypes = NOT_BIPED },
-	dorsalFin = { slot = "back" },
+	shell = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	snailShell = { slot = "back", sculptSlot = "Back", archetypes = { "quadruped", "blob", "lowlong" } },
+	mushroomCap = { slot = "back", sculptSlot = "Back", archetypes = { "blob" } },
+	spikes = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	glowSpikes = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	sail = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	glowSail = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	rockets = { slot = "back", sculptSlot = "Back", archetypes = NOT_BIPED },
+	dorsalFin = { slot = "back", sculptSlot = "Back" },
 
 	glowSpots = { slot = "marks" },
 	stars = { slot = "marks" },
 	neonStripes = { slot = "marks" },
 
-	wingsSmall = { slot = "sides" },
-	wingsBig = { slot = "sides" },
+	wingsSmall = { slot = "sides", sculptSlot = "Wings" },
+	wingsBig = { slot = "sides", sculptSlot = "Wings" },
 	arms = { slot = "sides" },
 	sideFins = { slot = "sides" },
 	banana = { slot = "held", requires = "arms" },
@@ -125,14 +131,14 @@ local FEATURES: { [string]: FeatureInfo } = {
 	tentacles = { slot = "underside", archetypes = { "floater" } },
 
 	-- Tails
-	tailPuff = { slot = "tail" },
-	tailLong = { slot = "tail" },
-	tailBushy = { slot = "tail" },
-	tailCurly = { slot = "tail" },
-	tailFin = { slot = "tail" },
-	tailFeathers = { slot = "tail" },
-	tailRainbow = { slot = "tail" },
-	nineTails = { slot = "tail" },
+	tailPuff = { slot = "tail", sculptSlot = "Tail" },
+	tailLong = { slot = "tail", sculptSlot = "Tail" },
+	tailBushy = { slot = "tail", sculptSlot = "Tail" },
+	tailCurly = { slot = "tail", sculptSlot = "Tail" },
+	tailFin = { slot = "tail", sculptSlot = "Tail" },
+	tailFeathers = { slot = "tail", sculptSlot = "Tail" },
+	tailRainbow = { slot = "tail", sculptSlot = "Tail" },
+	nineTails = { slot = "tail", sculptSlot = "Tail" },
 
 	-- Feet
 	hooves = { slot = "feet", needsFeet = true },
@@ -141,7 +147,7 @@ local FEATURES: { [string]: FeatureInfo } = {
 
 	-- Effects
 	fireBreath = { slot = "breath" },
-	fireTrail = { slot = "trail" },
+	fireTrail = { slot = "trail", sculptSlot = "Aura" },
 }
 
 local slotIndexById: { [string]: number } = {}
@@ -160,6 +166,12 @@ local FeatureCatalog = {
 
 function FeatureCatalog.get(featureName: string): FeatureInfo?
 	return FEATURES[featureName]
+end
+
+-- Fusion slot of the feature's parts on a voxel sculpt (nil = they stay with the pet).
+function FeatureCatalog.getSculptSlot(featureName: string): string?
+	local info = FEATURES[featureName]
+	return if info then info.sculptSlot else nil
 end
 
 function FeatureCatalog.getSlotLimit(slotId: string): number

@@ -1,41 +1,31 @@
 --[[
 	PetFactory: builds the 3D model for a pet.
 
-	Lookup order:
-	  1. The species model saved in the place (Pet Gallery, see PetModelLibrary): a sculpt,
-	     a voxel pet or a hand-made model, edited in Studio
-	  2. Hand-sculpted voxel model from Sculpts (Epic and above)
-	  3. Procedural voxel model from PetAppearances (archetype + features)
+	Every species is a sculpt (SculptBuilder). Lookup order:
+	  1. The species model saved in the place (Pet Gallery, see PetModelLibrary), edited in
+	     Studio: a sculpt, or a hand-made model (never grafted)
+	  2. Its code sculpt: hand-sculpted (Sculpts, Epic and above) or its voxel model with
+	     fusion slots (VoxelSculpt, from PetAppearances, Super Rare and below)
 
 	So editing (or replacing) a species model in Workspace.PetGallery changes that pet
-	everywhere (pen, index, spin, hatch reveal, and fusions for sculpts).
+	everywhere: pen, index, spin, hatch reveal and fusions.
 
-	Fused pets have no species: buildPet builds them from the look stored in their
-	record (see FusionGenetics and LookCodec). Fusions with a sculpted parent are that
-	sculpt with grafted parts from the other parent (SculptBuilder); fusions of two voxel
-	pets are voxel models from PetAppearances archetypes.
+	Fused pets have no species: buildPet builds them from the look stored in their record
+	(see FusionGenetics and LookCodec): the host parent's sculpt with grafted parts of the
+	other parent (SculptBuilder). Old fusions of two voxel pets, made before every species
+	became a sculpt, store a voxel appearance and are still built from it (VoxelBuilder).
 ]]
 
-local BuildContext = require(script.BuildContext)
 local LookCodec = require(script.LookCodec)
 local ModifierEffects = require(script.ModifierEffects)
-local PetAppearances = require(script.PetAppearances)
-local PetArchetypes = require(script.PetArchetypes)
-local PetFeatures = require(script.PetFeatures)
 local PetInfo = require(script.Parent.PetInfo)
 local PetMath = require(script.Parent.PetMath)
 local PetModelLibrary = require(script.PetModelLibrary)
 local SculptBuilder = require(script.SculptBuilder)
+local VoxelBuilder = require(script.VoxelBuilder)
 local Pets = require(script.Parent.Config.Pets)
 local Rarities = require(script.Parent.Config.Rarities)
 
--- Big, glossy eyes read as "cute" from far away; two highlights give them life.
-local EYE_SIZE = Vector3.new(0.46, 0.62, 0.08)
-local EYE_SHINE_SIZE = Vector3.new(0.17, 0.17, 0.04)
-local EYE_SMALL_SHINE_SIZE = Vector3.new(0.08, 0.08, 0.04)
--- Features that replace the default darker paws on the feet.
-local CUSTOM_FOOT_FEATURES = { "sneakers", "hooves", "talons" }
-local DEFAULT_EYE_COLOR = Color3.fromRGB(25, 25, 35)
 local SPARKLE_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 local FUSION_SHELL_NAME = "FusionShell"
 -- Species models dip a hair below the floor by design (paws); only lift deeper than this.
@@ -48,84 +38,7 @@ export type BuildOptions = {
 
 local PetFactory = {}
 
-local function createRoot(model: Model): BasePart
-	local root = Instance.new("Part")
-	root.Name = "Root"
-	root.Size = Vector3.new(0.2, 0.2, 0.2)
-	root.CFrame = CFrame.identity
-	root.Transparency = 1
-	root.Anchored = true
-	root.CanCollide = false
-	root.CanTouch = false
-	root.CanQuery = false
-	root.Parent = model
-	model.PrimaryPart = root
-	return root
-end
-
-local function addEyes(context)
-	local anchors = context:getAnchors()
-	local eyeColor = context.palette.eye or DEFAULT_EYE_COLOR
-	local eyeMaterial = if context.isEyeGlowing then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	local eyeZ = context:headFrontZ() - 0.05
-	local eyeY = anchors.headCenter.Y + anchors.headSize.Y * 0.1
-
-	for _, side in { -1, 1 } do
-		local eyePosition = Vector3.new(side * anchors.headSize.X * 0.22, eyeY, eyeZ)
-		context:addBlock("Eye", EYE_SIZE, eyePosition, eyeColor, { material = eyeMaterial, tag = "Eye" })
-		if not context.isEyeGlowing then
-			local shinePosition = eyePosition + Vector3.new(-0.1, 0.15, -0.05)
-			context:addBlock("EyeShine", EYE_SHINE_SIZE, shinePosition, Color3.new(1, 1, 1), { tag = "Eye" })
-			local smallShinePosition = eyePosition + Vector3.new(0.1, -0.14, -0.05)
-			context:addBlock("EyeShine", EYE_SMALL_SHINE_SIZE, smallShinePosition, Color3.new(1, 1, 1), { tag = "Eye" })
-		end
-	end
-end
-
-local function buildVoxelModel(appearance, label: string): Model
-	local buildArchetype = PetArchetypes[appearance.archetype]
-	assert(buildArchetype, `Unknown archetype {appearance.archetype} for pet {label}`)
-
-	local model = Instance.new("Model")
-	createRoot(model)
-
-	local context = BuildContext.new(model, appearance.archetype, appearance.palette)
-	buildArchetype(context, appearance.proportions or {})
-
-	for _, featureName in appearance.features do
-		local applyFeature = PetFeatures[featureName]
-		if applyFeature then
-			applyFeature(context)
-		else
-			warn(`[PetFactory] Unknown feature "{featureName}" on pet {label}`)
-		end
-	end
-
-	local hasCustomFeet = false
-	for _, featureName in CUSTOM_FOOT_FEATURES do
-		if table.find(appearance.features, featureName) then
-			hasCustomFeet = true
-		end
-	end
-	if not hasCustomFeet then
-		PetFeatures.paws(context)
-	end
-
-	if not context.isSkippingDefaultEyes then
-		addEyes(context)
-	end
-	-- Hovering creatures bob in the air instead of hopping (see WorldController).
-	model:SetAttribute("Floats", appearance.archetype == "floater")
-	return model
-end
-
-local function buildSpeciesVoxelModel(petId: string): Model
-	local appearance = PetAppearances[petId]
-	assert(appearance, `No appearance defined for pet {petId}`)
-	return buildVoxelModel(appearance, petId)
-end
-
--- The species' saved model (sculpt, voxel or hand-made) or, without one, its code look.
+-- The species' sculpt (saved in the place or from code), or its hand-made saved model.
 local function buildSpeciesModel(petId: string): Model
 	if PetModelLibrary.getKind(petId) ~= "Sculpt" then
 		local saved = PetModelLibrary.loadModel(petId)
@@ -133,7 +46,9 @@ local function buildSpeciesModel(petId: string): Model
 			return saved
 		end
 	end
-	return SculptBuilder.buildSpecies(petId) or buildSpeciesVoxelModel(petId)
+	local model = SculptBuilder.buildSpecies(petId)
+	assert(model, `No model for pet {petId}`)
+	return model
 end
 
 -- Two-colour sparkles drifting off every fused pet, so fusions read as special at a glance.
@@ -243,7 +158,7 @@ function PetFactory.buildPet(pet, options: { weight: number? }?): Model
 	local sculptLook = LookCodec.decodeSculpt(pet.fusion.look)
 	local model = if sculptLook then SculptBuilder.buildFusion(sculptLook) else nil
 	if not model then
-		model = buildVoxelModel(LookCodec.decode(pet.fusion.look), PetInfo.getDisplayName(pet))
+		model = VoxelBuilder.build(LookCodec.decode(pet.fusion.look), PetInfo.getDisplayName(pet))
 		restOnGround(model)
 	end
 	model.Name = PetInfo.getDisplayName(pet)
@@ -254,12 +169,6 @@ function PetFactory.buildPet(pet, options: { weight: number? }?): Model
 	addFusionSparks(model, rarity.color, PetInfo.getTier(pet))
 	finishModel(model, weight, pet.modifiers or {}, rarity.color)
 	return model
-end
-
--- The code look of a voxel species (eyes, paws, Floats; not sized or decorated), for the
--- gallery exporter. Sculpts come from SculptBuilder.buildCodeSculpt.
-function PetFactory.buildCodeVoxel(petId: string): Model
-	return buildSpeciesVoxelModel(petId)
 end
 
 -- Plain model without modifiers, for UI previews of undiscovered/offer pets.
