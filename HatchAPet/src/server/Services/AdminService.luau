@@ -471,6 +471,36 @@ function AdminService.canTarget(admin: Player, target: Player): boolean
 	return admin == target or AdminService.getLevel(admin) > AdminService.getLevel(target)
 end
 
+-- Why `admin` can't use a player-scope `action` on `target`, or nil when they can.
+local function getTargetError(admin: Player, action, target: Player?): string?
+	if not target or target.Parent ~= Players then
+		return "That player is not in this server"
+	end
+	if not AdminService.canTarget(admin, target) then
+		return `You can't use {action.label} on someone with a role equal to or above yours`
+	end
+	return nil
+end
+
+-- Audit log text: who the action was aimed at.
+local function describeTarget(target: Player?, args): string
+	if target then
+		return `{target.Name} ({target.UserId})`
+	end
+	return if args.user then tostring(args.user) else "server"
+end
+
+-- Audit log text: "amount=500, reason=spam" (tables such as modifier sets are left out).
+local function describeArgs(args): string
+	local parts = {}
+	for key, value in args do
+		if typeof(value) ~= "table" then
+			table.insert(parts, `{key}={value}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
 --[[
 	Runs one catalog action for `admin`. `target` is required for player-scope
 	actions. Returns success + a message for the admin.
@@ -487,13 +517,9 @@ function AdminService.runAction(admin: Player, actionId: string, target: Player?
 	if not args then
 		return false, failure or "Invalid arguments"
 	end
-	if action.scope == "player" then
-		if not target or target.Parent ~= Players then
-			return false, "That player is not in this server"
-		end
-		if not AdminService.canTarget(admin, target) then
-			return false, `You can't use {action.label} on someone with a role equal to or above yours`
-		end
+	local targetError = if action.scope == "player" then getTargetError(admin, action, target) else nil
+	if targetError then
+		return false, targetError
 	end
 
 	local isOk, isSuccess, message = pcall(AdminActions.run, action, {
@@ -508,14 +534,7 @@ function AdminService.runAction(admin: Player, actionId: string, target: Player?
 		message = "Something went wrong (see the server output)"
 		isSuccess = false
 	end
-	local targetText = if target then `{target.Name} ({target.UserId})` elseif args.user then tostring(args.user) else "server"
-	local detailParts = {}
-	for key, value in args do
-		if typeof(value) ~= "table" then
-			table.insert(detailParts, `{key}={value}`)
-		end
-	end
-	AdminService.log(admin, actionId, targetText, `{table.concat(detailParts, ", ")} -> {message}`, isSuccess == true)
+	AdminService.log(admin, actionId, describeTarget(target, args), `{describeArgs(args)} -> {message}`, isSuccess == true)
 	return isSuccess == true, tostring(message or "")
 end
 
@@ -673,16 +692,55 @@ function AdminService.init(registry)
 	AdminCommands.init(AdminService)
 end
 
-function AdminService.start()
-	-- A failing store (Studio without API access) behaves like no store: memory only.
-	if store then
-		local isOk = pcall(function()
-			(store :: DataStore):GetAsync(BANS_KEY)
-		end)
-		if not isOk then
-			store = nil
+-- A failing store (Studio without API access) behaves like no store: memory only.
+local function dropStoreIfUnavailable()
+	if not store then
+		return
+	end
+	local isOk = pcall(function()
+		(store :: DataStore):GetAsync(BANS_KEY)
+	end)
+	if not isOk then
+		store = nil
+	end
+end
+
+local function unmuteExpired()
+	for userId, expiresAt in mutes do
+		if expiresAt ~= 0 and expiresAt <= os.time() then
+			AdminService.unmute(userId)
 		end
 	end
+end
+
+-- Every few seconds: lift expired mutes; less often: reload bans and save the log.
+local function runMaintenanceLoop()
+	local secondsSinceBanRefresh, secondsSinceLogFlush = 0, 0
+	while true do
+		task.wait(MUTE_CHECK_SECONDS)
+		secondsSinceBanRefresh += MUTE_CHECK_SECONDS
+		secondsSinceLogFlush += MUTE_CHECK_SECONDS
+		unmuteExpired()
+		if secondsSinceBanRefresh >= BAN_REFRESH_SECONDS then
+			secondsSinceBanRefresh = 0
+			refreshBans()
+		end
+		if secondsSinceLogFlush >= LOG_FLUSH_SECONDS then
+			secondsSinceLogFlush = 0
+			flushLog()
+		end
+	end
+end
+
+local function subscribeToOtherServers()
+	local isOk, failure = pcall(MessagingService.SubscribeAsync, MessagingService, MESSAGING_TOPIC, onMessage)
+	if not isOk then
+		warn(`[AdminService] Cross-server admin messages unavailable: {failure}`)
+	end
+end
+
+function AdminService.start()
+	dropStoreIfUnavailable()
 	refreshBans()
 	loadLog()
 	workspace:SetAttribute("ServerLocked", false)
@@ -692,35 +750,8 @@ function AdminService.start()
 		task.spawn(checkJoin, player)
 	end
 	task.spawn(watchTextSources)
-
-	task.spawn(function()
-		local isOk, failure = pcall(MessagingService.SubscribeAsync, MessagingService, MESSAGING_TOPIC, onMessage)
-		if not isOk then
-			warn(`[AdminService] Cross-server admin messages unavailable: {failure}`)
-		end
-	end)
-
-	task.spawn(function()
-		local sinceBanRefresh, sinceLogFlush = 0, 0
-		while true do
-			task.wait(MUTE_CHECK_SECONDS)
-			sinceBanRefresh += MUTE_CHECK_SECONDS
-			sinceLogFlush += MUTE_CHECK_SECONDS
-			for userId, expiresAt in mutes do
-				if expiresAt ~= 0 and expiresAt <= os.time() then
-					AdminService.unmute(userId)
-				end
-			end
-			if sinceBanRefresh >= BAN_REFRESH_SECONDS then
-				sinceBanRefresh = 0
-				refreshBans()
-			end
-			if sinceLogFlush >= LOG_FLUSH_SECONDS then
-				sinceLogFlush = 0
-				flushLog()
-			end
-		end
-	end)
+	task.spawn(subscribeToOtherServers)
+	task.spawn(runMaintenanceLoop)
 	game:BindToClose(flushLog)
 end
 
