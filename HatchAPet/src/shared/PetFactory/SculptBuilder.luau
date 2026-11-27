@@ -487,8 +487,21 @@ local function isFallbackSurface(model: Model, part: BasePart): boolean
 		and not FACE_PARTS[part.Name]
 end
 
-local function settlePieces(model: Model, parts: { BasePart }, attachments: { Attachment }, socket: Sculpt.Socket, slot: string)
-	local surfaceNames = socket.surfaces or DEFAULT_SURFACES[slot]
+-- A graft split into pieces, with what the settling steps need to know about them.
+type PieceBounds = { low: Vector3, high: Vector3 }
+type PieceLayout = {
+	pieces: { { BasePart } },
+	boxes: { { Box } },
+	bounds: { PieceBounds },
+	order: { number }, -- piece indices, lowest piece first
+	supports: { [number]: number }, -- rider piece -> the piece it sits on
+}
+
+--[[
+	The host parts a settling slot may rest on: the socket's own surfaces (by name), and
+	fallback surfaces that only catch pieces with none of those under them.
+]]
+local function collectSurfaces(model: Model, surfaceNames: { string }): ({ Box }, { Box })
 	local surfaces: { Box } = {}
 	local fallbackSurfaces: { Box } = {}
 	for _, child in model:GetChildren() do
@@ -500,8 +513,198 @@ local function settlePieces(model: Model, parts: { BasePart }, attachments: { At
 			end
 		end
 	end
+	return surfaces, fallbackSurfaces
+end
+
+--[[
+	A piece that sat on top of another piece of the graft (crown points on the band)
+	rides on it and moves with it; the others settle on the host's surfaces alone, so
+	pieces standing side by side (sail ribs, antlers) never stack on each other.
+]]
+local function findSupports(order: { number }, boxes: { { Box } }, bounds: { PieceBounds }): { [number]: number }
+	local supports: { [number]: number } = {}
+	for position, index in order do
+		local pieceBounds = bounds[index]
+		local supportTop = -math.huge
+		for earlier = 1, position - 1 do
+			local other = order[earlier]
+			local otherBounds = bounds[other]
+			local otherMiddle = (otherBounds.low.Y + otherBounds.high.Y) / 2
+			if pieceBounds.low.Y >= otherMiddle
+				and otherBounds.high.Y > supportTop
+				and SculptGeometry.touchesAny(boxes[index], boxes[other], -PIECE_MARGIN)
+			then
+				supports[index], supportTop = other, otherBounds.high.Y
+			end
+		end
+	end
+	return supports
+end
+
+local function describePieces(pieces: { { BasePart } }): PieceLayout
+	local boxes, bounds = {}, {}
+	for index, piece in pieces do
+		boxes[index] = getBoxes(piece)
+		local low, high = SculptGeometry.bounds(boxes[index])
+		bounds[index] = { low = low, high = high }
+	end
+	-- Lowest pieces first, so a piece riding on another one knows where that one went.
+	local order = {}
+	for index in pieces do
+		table.insert(order, index)
+	end
+	table.sort(order, function(first, second)
+		return bounds[first].low.Y < bounds[second].low.Y
+	end)
+	return {
+		pieces = pieces,
+		boxes = boxes,
+		bounds = bounds,
+		order = order,
+		supports = findSupports(order, boxes, bounds),
+	}
+end
+
+-- Each attachment (a particle emitter, a light) follows the piece nearest to it.
+local function assignAttachmentsToPieces(attachments: { Attachment }, bounds: { PieceBounds }): { [Attachment]: number }
+	local pieceOf = {}
+	for _, attachment in attachments do
+		local position, nearest, nearestDistance = attachment.Position, nil, math.huge
+		for index, pieceBounds in bounds do
+			local closest = position:Max(pieceBounds.low):Min(pieceBounds.high)
+			local distance = (closest - position).Magnitude
+			if distance < nearestDistance then
+				nearest, nearestDistance = index, distance
+			end
+		end
+		pieceOf[attachment] = nearest
+	end
+	return pieceOf
+end
+
+--[[
+	Along one axis: how far each free-standing piece moves so that, together, they fit
+	over the surfaces (drawn closer together when they spread wider than those).
+]]
+local function getAxisSqueeze(
+	layout: PieceLayout,
+	surfaceLow: Vector3,
+	surfaceHigh: Vector3,
+	getAxis: (Vector3) -> number
+): { [number]: number }
+	local centers, lowest, highest = {}, math.huge, -math.huge
+	for index, bounds in layout.bounds do
+		if not layout.supports[index] then
+			local center = getAxis((bounds.low + bounds.high) / 2)
+			centers[index] = center
+			lowest, highest = math.min(lowest, center), math.max(highest, center)
+		end
+	end
+	local from, to = getAxis(surfaceLow) + SQUEEZE_INSET, getAxis(surfaceHigh) - SQUEEZE_INSET
+	local moves = {}
+	local alreadyFits = lowest >= from and highest <= to
+	if alreadyFits or to <= from then
+		return moves
+	end
+	local factor = if highest - lowest > 1e-3 then math.min(1, (to - from) / (highest - lowest)) else 1
+	local middle = (lowest + highest) / 2
+	local halfSpan = (highest - lowest) / 2 * factor
+	local newMiddle = if from + halfSpan < to - halfSpan
+		then math.clamp(middle, from + halfSpan, to - halfSpan)
+		else (from + to) / 2
+	for index, center in centers do
+		moves[index] = newMiddle + (center - middle) * factor - center
+	end
+	return moves
+end
+
+-- Sideways (X and Z) shift of every piece; riders follow the piece they sit on.
+local function getSqueezeShifts(layout: PieceLayout, surfaces: { Box }): { [number]: Vector3 }
+	local shifts: { [number]: Vector3 } = {}
+	for index in layout.pieces do
+		shifts[index] = Vector3.zero
+	end
+	if #surfaces == 0 then
+		return shifts
+	end
+	local surfaceLow, surfaceHigh = SculptGeometry.bounds(surfaces)
+	local movesX = getAxisSqueeze(layout, surfaceLow, surfaceHigh, function(vector)
+		return vector.X
+	end)
+	local movesZ = getAxisSqueeze(layout, surfaceLow, surfaceHigh, function(vector)
+		return vector.Z
+	end)
+	for _, index in layout.order do
+		local support = layout.supports[index]
+		shifts[index] = if support then shifts[support] else Vector3.new(movesX[index] or 0, 0, movesZ[index] or 0)
+	end
+	return shifts
+end
+
+local function shiftBoxes(boxes: { Box }, shift: Vector3): { Box }
+	if shift.Magnitude == 0 then
+		return boxes
+	end
+	local shifted = table.create(#boxes)
+	for index, box in boxes do
+		shifted[index] = { cframe = box.cframe + shift, half = box.half, kind = box.kind }
+	end
+	return shifted
+end
+
+--[[
+	Drops every piece onto what is under it (riders move with their support) and
+	destroys pieces with nothing to rest on. Adds the vertical moves to `shifts` and
+	returns which pieces were placed.
+]]
+local function placePieces(
+	layout: PieceLayout,
+	shifts: { [number]: Vector3 },
+	getRestingOffset: ({ Box }) -> number?
+): { [number]: boolean }
+	local placed: { [number]: boolean } = {}
+	for _, index in layout.order do
+		local support = layout.supports[index]
+		local shift = shifts[index]
+		local offset
+		if support then
+			offset = if placed[support] then shifts[support].Y else nil
+		else
+			offset = getRestingOffset(shiftBoxes(layout.boxes[index], shift))
+		end
+		if offset then
+			shift = Vector3.new(shift.X, offset, shift.Z)
+			shifts[index] = shift
+			placed[index] = true
+			transformGraft(layout.pieces[index], {}, function(cframe)
+				return cframe + shift
+			end)
+		else
+			destroyAll(layout.pieces[index])
+		end
+	end
+	return placed
+end
+
+-- Attachments move with their piece, or go away with it.
+local function moveAttachments(pieceOf: { [Attachment]: number }, placed: { [number]: boolean }, shifts: { [number]: Vector3 })
+	for attachment, index in pieceOf do
+		if placed[index] then
+			attachment.Position += shifts[index]
+		else
+			attachment:Destroy()
+		end
+	end
+end
+
+--[[
+	Headgear and Back grafts: squeeze the pieces over the socket's surfaces, then let each
+	one fall until it rests on them (or, for short drops, on other still host parts).
+]]
+local function settlePieces(model: Model, parts: { BasePart }, attachments: { Attachment }, socket: Sculpt.Socket, slot: string)
+	local surfaces, fallbackSurfaces = collectSurfaces(model, socket.surfaces or DEFAULT_SURFACES[slot])
 	local maxFallbackOffset = socket.size * FALLBACK_SETTLE_FRACTION
-	local function getOffset(boxes: { Box }): number?
+	local function getRestingOffset(boxes: { Box }): number?
 		local offset = getSettleOffset(boxes, surfaces)
 		if offset then
 			return offset
@@ -510,137 +713,11 @@ local function settlePieces(model: Model, parts: { BasePart }, attachments: { At
 		return if fallback and math.abs(fallback) <= maxFallbackOffset then fallback else nil
 	end
 
-	local pieces = getPieces(parts)
-	local pieceBoxes, pieceBounds = {}, {}
-	for index, piece in pieces do
-		pieceBoxes[index] = getBoxes(piece)
-		local low, high = SculptGeometry.bounds(pieceBoxes[index])
-		pieceBounds[index] = { low = low, high = high }
-	end
-	-- Each attachment (a particle emitter, a light) follows the piece nearest to it.
-	local attachmentPiece = {}
-	for _, attachment in attachments do
-		local position, nearest, nearestDistance = attachment.Position, nil, math.huge
-		for index, bounds in pieceBounds do
-			local closest = position:Max(bounds.low):Min(bounds.high)
-			local distance = (closest - position).Magnitude
-			if distance < nearestDistance then
-				nearest, nearestDistance = index, distance
-			end
-		end
-		attachmentPiece[attachment] = nearest
-	end
-
-	-- Lowest pieces first, so a piece riding on another one knows where that one went.
-	local order = {}
-	for index in pieces do
-		table.insert(order, index)
-	end
-	table.sort(order, function(first, second)
-		return pieceBounds[first].low.Y < pieceBounds[second].low.Y
-	end)
-
-	--[[
-		A piece that sat on top of another piece of the graft (crown points on the band)
-		rides on it and moves with it; the others settle on the host's surfaces alone, so
-		pieces standing side by side (sail ribs, antlers) never stack on each other.
-	]]
-	local supports: { [number]: number } = {}
-	for position, index in order do
-		local bounds = pieceBounds[index]
-		local supportTop = -math.huge
-		for earlier = 1, position - 1 do
-			local other = order[earlier]
-			local otherBounds = pieceBounds[other]
-			local otherMiddle = (otherBounds.low.Y + otherBounds.high.Y) / 2
-			if bounds.low.Y >= otherMiddle
-				and otherBounds.high.Y > supportTop
-				and SculptGeometry.touchesAny(pieceBoxes[index], pieceBoxes[other], -PIECE_MARGIN)
-			then
-				supports[index], supportTop = other, otherBounds.high.Y
-			end
-		end
-	end
-
-	-- Squeeze the free-standing pieces over the surfaces (X and Z); riders follow their support.
-	local shifts: { [number]: Vector3 } = {}
-	for index in pieces do
-		shifts[index] = Vector3.zero
-	end
-	if #surfaces > 0 then
-		local surfaceLow, surfaceHigh = SculptGeometry.bounds(surfaces)
-		local function getSqueeze(getAxis: (Vector3) -> number): { [number]: number }
-			local centers, lowest, highest = {}, math.huge, -math.huge
-			for index, bounds in pieceBounds do
-				if not supports[index] then
-					local center = getAxis((bounds.low + bounds.high) / 2)
-					centers[index] = center
-					lowest, highest = math.min(lowest, center), math.max(highest, center)
-				end
-			end
-			local from, to = getAxis(surfaceLow) + SQUEEZE_INSET, getAxis(surfaceHigh) - SQUEEZE_INSET
-			local moves = {}
-			if lowest >= from and highest <= to or to <= from then
-				return moves
-			end
-			local factor = if highest - lowest > 1e-3 then math.min(1, (to - from) / (highest - lowest)) else 1
-			local middle = (lowest + highest) / 2
-			local halfSpan = (highest - lowest) / 2 * factor
-			local newMiddle = if from + halfSpan < to - halfSpan then math.clamp(middle, from + halfSpan, to - halfSpan) else (from + to) / 2
-			for index, center in centers do
-				moves[index] = newMiddle + (center - middle) * factor - center
-			end
-			return moves
-		end
-		local movesX = getSqueeze(function(vector)
-			return vector.X
-		end)
-		local movesZ = getSqueeze(function(vector)
-			return vector.Z
-		end)
-		for _, index in order do
-			local support = supports[index]
-			shifts[index] = if support then shifts[support] else Vector3.new(movesX[index] or 0, 0, movesZ[index] or 0)
-		end
-	end
-
-	local placed: { [number]: boolean } = {}
-	for _, index in order do
-		local piece = pieces[index]
-		local support = supports[index]
-		local shift = shifts[index]
-		local boxes = pieceBoxes[index]
-		if shift.Magnitude > 0 then
-			boxes = table.create(#boxes)
-			for boxIndex, box in pieceBoxes[index] do
-				boxes[boxIndex] = { cframe = box.cframe + shift, half = box.half, kind = box.kind }
-			end
-		end
-		local offset
-		if support then
-			offset = if placed[support] then shifts[support].Y else nil
-		else
-			offset = getOffset(boxes)
-		end
-		if offset then
-			shift = Vector3.new(shift.X, offset, shift.Z)
-			shifts[index] = shift
-			placed[index] = true
-			transformGraft(piece, {}, function(cframe)
-				return cframe + shift
-			end)
-		else
-			destroyAll(piece)
-		end
-	end
-
-	for attachment, index in attachmentPiece do
-		if index and placed[index] then
-			attachment.Position += shifts[index]
-		else
-			attachment:Destroy()
-		end
-	end
+	local layout = describePieces(getPieces(parts))
+	local pieceOfAttachment = assignAttachmentsToPieces(attachments, layout.bounds)
+	local shifts = getSqueezeShifts(layout, surfaces)
+	local placed = placePieces(layout, shifts, getRestingOffset)
+	moveAttachments(pieceOfAttachment, placed, shifts)
 end
 
 -- Grafting ----------------------------------------------------------------------------------
