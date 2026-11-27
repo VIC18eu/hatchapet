@@ -101,6 +101,13 @@ Services are plain modules with optional hooks `init(services)`, `start()`,
 `loadPlayer(player)`, `unloadPlayer(player)`, called in `SERVICE_ORDER`. Services reach each
 other through the `services` registry passed to `init`.
 
+**Remotes (security):** every client remote is bound through `Network/RemoteGuard`
+(`onInvoke(name, handler, options?)` / `onEvent(...)`): per-player rate limit (default 10/s,
+burst 15; `cooldownSeconds` for one-at-a-time actions), handler errors caught and logged
+(the client gets "Something went wrong"). Check arguments with `Network/Validate`
+(`isWholeNumber(value, min, max)`, `isUid`, `isText`, `isFiniteNumber`, `isOneOf`) before
+touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
+
 - `DataService` — DataStore profile (`createDefaultData` is the schema; new keys are added
   by `reconcile`). DataStores drop nil keys, so "empty" optional values use `false`.
   Raising `PROGRESS_RESET_VERSION` wipes everyone's progress on their next load (keeps
@@ -151,6 +158,9 @@ other through the `services` registry passed to `init`.
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
   `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
+  `AdminActions` is the registry; handlers live per panel category in `Admin/Actions/`
+  (`Moderation`, `Character`, `Economy`, `Pets`, `Progress`, `Account`, `Server`, shared
+  helpers in `ActionHelpers`). A new catalog action needs a handler there (validated).
 
 ### Client (`Main.local.luau` starts modules in order, each has `start()`)
 - `Controllers/StateController` — mirror of the snapshot (`get`, `observe`, `changed`).
@@ -171,7 +181,8 @@ other through the `services` registry passed to `init`.
   outlines, `adaptiveScale` for mobile). Panels: Hud, SpinPanel, InventoryPanel, IndexPanel,
   ShopPanel, RewardsPanels, FusionPanel, SpeedUpDialog, HatchReveal, Notifications,
   Tutorial, AdminPanel. `ShopPanel.openTab(key)` / `openCrystals(missing)` open the shop
-  from anywhere (e.g. "not enough crystals").
+  from anywhere (e.g. "not enough crystals"). The shop's parts live in `UI/Shop/`
+  (`ShopTabs`, `RobuxOffers`, `CrystalOffers`, `OfferCards`, `ShopValues`, `ShopSession`).
 
 ## Key data shapes
 
@@ -225,7 +236,10 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   old fusions without `category` derive it from their lineage (`PetInfo.getCategoryId`).
 - Fused pets store `fusion.category` and `fusion.traits = { [traitId] = level }`. Show them
   with `PetInfo.getCategory` / `getTraits` / `describeTraits`.
-- `TraitService` (zoo only) rolls each pen pet every second (1 / interval per level):
+- `TraitService` (zoo only, folder `Services/TraitService/`: `init` = tick loop and
+  activator tables, `PetAbilities`, `Pinatas`, `MutationPowers`, `FrozenBanks`, `PlotDrops`
+  = props/pickups per plot, `TraitContext` = shared helpers) rolls each pen pet every
+  second (1 / interval per level):
   - Pickups sit in the pen until the owner walks into them (`Traits.PICKUP` lifetime/cap):
     Digger fossils (money), Ocean Bottle (money, crystals or a random DNA), Mystic
     Wishing Star (random wish: Lucky/Rich = `CrystalService.grantBoost`, Time =
@@ -304,10 +318,22 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   running game; drive the game through remotes (e.g. `AdminRequest` "run") instead.
 - Injected key/mouse input does not trigger ProximityPrompts or GUI buttons in MCP
   play-tests; verify those by hand.
+- Refactors: prove "no behaviour change" with a fingerprint (hash of part positions of many
+  built fusions, or of a panel's GUI tree per tab) taken before and after. Client modules
+  required from MCP are fresh copies too: start them in the same script run (their remote
+  connections end with the run) and trigger a state snapshot with an action that marks
+  data dirty (e.g. `givePet`; `giveMoney` only changes attributes).
+- Script Sync: never turn an existing `X.luau` into a folder `X/init.luau` (it stops new
+  scripts syncing until the root is relinked). Split a module by keeping `X.luau` as the
+  entry point with its parts in a sibling folder (`UI/ShopPanel.luau` + `UI/Shop/`).
 
 ## Conventions
 - Professional, readable Luau: typed where useful, `local` helpers, descriptive names,
   header comment per module explaining its role, `table.freeze` on config/pure modules.
-- Server is authoritative: validate every remote argument (type, ownership, state).
+- Server is authoritative: validate every remote argument (type, ownership, state),
+  through `RemoteGuard` + `Validate`.
+- Readable first: small functions named after what they do (a long function becomes a
+  short list of named steps), early returns, comments that explain why, constants for
+  magic numbers, files split by responsibility (aim for < ~400 lines).
 - Tuning goes in `Config/`, not in gameplay code.
 - Pet models are anchored, non-colliding parts built from anchors so nothing floats.
