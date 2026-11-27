@@ -56,13 +56,19 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
 - `FusionGenetics` — pure, deterministic fusion maths (result, cost, duration, look, name).
 - `PetFactory/` — builds pet models. `PetAppearances` (archetype + palette + features per
   species), `PetArchetypes` (body plans, set anchors), `PetFeatures` (parts attached to
-  anchors), `FeatureCatalog` (feature slots/compatibility, used by fusions),
+  anchors), `FeatureCatalog` (feature slots, and `sculptSlot`: the fusion slot of each
+  feature's parts), `VoxelBuilder` (assembles a voxel pet), `VoxelSculpt` (a voxel species
+  as a sculpt: feature parts grouped by `sculptSlot`, sockets on the archetype anchors,
+  wing/fin/tail anim hinges),
   `ModifierEffects` (Shiny/Gold/Rainbow/Aura visuals), `ArchetypeProportions` (default sizes
   + safe ranges per body plan), `LookCodec` (appearance <-> DataStore-safe "look").
-  Model priority per species: the saved model in the place (`PetModelLibrary`) >
-  hand-sculpted model (`Sculpts/<Tier>.luau`, Epic and above, built with the `Sculpt` toolkit + `Sculpts/Anatomy`
-  legs/ears/wings/tails, built by `SculptBuilder`) > voxel archetype. Sculpted species still
-  need a `PetAppearances` entry (palette, and fusions with Super Rare voxel parents). Sculpt rules: keep the cute chunky style (one block
+  **Every species is a sculpt** (one fusion system for all rarities). Model priority per
+  species: the saved model in the place (`PetModelLibrary`) > its code sculpt, built by
+  `SculptBuilder`: hand-sculpted (`Sculpts/<Tier>.luau`, Epic and above, built with the
+  `Sculpt` toolkit + `Sculpts/Anatomy` legs/ears/wings/tails) or, Super Rare and below,
+  its `PetAppearances` voxel model as a sculpt (`VoxelSculpt`). Hand-sculpted species still
+  need a `PetAppearances` entry (palette). When adding a PetFeature, register it in
+  `FeatureCatalog` with a `sculptSlot` if fusions should pass its parts on. Sculpt rules: keep the cute chunky style (one block
   where one block reads fine; `roundBox` only bevels shapes >= 1 stud), grow size with the
   tier (Epic ~5-6 studs ... GOD ~10-12), and **no floating parts** - every part must
   touch the body (check by touching-part flood fill from the largest part in Studio and
@@ -77,11 +83,13 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   `PetModelLibrary` — species models saved in the place: `Workspace.PetGallery/<RarityId>/
   <petId>` in Edit (plus a `Display` folder with floors/signs/labels), moved to
   `ReplicatedStorage.PetModels/<RarityId>/<petId>` by `publishGallery()` when the server
-  starts. Attribute `PetModelKind` = "Sculpt" | "Voxel" (none = hand-made "Custom" model);
+  starts. Attribute `PetModelKind` = "Sculpt" (every species; "Voxel" = old voxel model
+  saved before voxel species became sculpts, not grafted until
+  `PetGalleryExporter.upgradeVoxels()` converts it keeping its edits; none = hand-made
+  "Custom" model);
   sculpts keep slot sub-models (`Base`, Headgear, Wings, Tail, Back, Aura) and sockets as
   `Socket<Slot>` attachments on `Root` (`SocketSize`, `SocketSurfaces`), so edited sculpts
-  still graft in fusions. Voxel×voxel fusions still combine `PetAppearances` features from
-  code. `server/World/PetGalleryExporter` (Edit command bar): `generate()` adds missing
+  still graft in fusions. `server/World/PetGalleryExporter` (Edit command bar): `generate()` adds missing
   species (new pets), `resetPet(id)` restores one code look, `generate(true)` rebuilds all.
   After changing the gallery: save, then publish the package (right-click → Publish to
   package) so the Trade Plaza copy (AutoUpdate) follows.
@@ -184,7 +192,7 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   random (rolled on collect). Tier = max(parent tiers) + 1, forever.
 - Fused pets: `petId = "Fusion"` + `fusion = { name, tier, baseIncome, weightKg, look,
   parentNames, lineage }`. They store their own look, never their ancestry.
-- Sculpted parents (any Epic+ or sculpted fusion): look = host sculpt (dominant parent's)
+- Every fusion: look = host sculpt (dominant parent's)
   + grafted slots from the other parent + optional coat colour, stored as
   `{ kind = "sculpt", host, grafts = { [slot] = petId }, coat? }` (`LookCodec.encodeSculpt`).
   `SculptBuilder.buildFusion` moves each graft from the donor socket to the host socket
@@ -193,9 +201,10 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   ground, slid in until they touch the body), coat shades are recoloured in HSV.
   Genetics only pick grafts `SculptBuilder.canGraft` accepts (every piece fits) and always
   show a body part of the other parent when possible (else its aura + coat).
-- Two voxel parents: looks combine slot by slot via `FeatureCatalog` (slot limits,
-  archetype limits, `needsFeet`, `hangBelowHead`, `requires`). When adding a PetFeature,
-  register it there.
+- Old fusions of two voxel pets (made before every species became a sculpt) keep a voxel
+  look (archetype + palette + features, built by `VoxelBuilder`); as parents,
+  `FusionGenetics.describeVoxelFusion` reads them as the sculpt of a lineage species with
+  their body plan, grafted with the lineage species whose features they wear.
 - **3 fusion slots** on the same machine (`Crystals.FUSION_SLOTS`): slot 1 free, slots 2
   and 3 bought in order with crystals or Robux (`FusionSlot2/3` products). Each slot has
   a colour; its orb ring (slot 1 = Ring2 middle, 2 = Ring1 bottom, 3 = Ring3 top) is grey

@@ -19,8 +19,9 @@ ficheiros nem em programas externos.
 
 - Vai a `Workspace.PetGallery`, escolhe a raridade e o pet. Mexe à vontade: cores, tamanho
   e peças novas. As mudanças aparecem no pet em todo o lado (cerca, índice, spin, eclosão).
-- Pets Epic e acima estão divididos em partes (`Base`, `Headgear`, `Wings`, `Tail`, `Back`,
-  `Aura`). Mete as peças novas na parte certa para que as fusões as herdem.
+- Todos os pets, de qualquer raridade, estão divididos em partes (`Base`, `Headgear`,
+  `Wings`, `Tail`, `Back`, `Aura`). Mete as peças novas na parte certa para que as fusões as
+  herdem. O que mudares num pet aparece também nas fusões que o usam.
 - **Não apagues** a peça invisível `Root` nem os pontos `Socket...` dentro dela: dizem às
   fusões onde encaixar as partes.
 - Podes trocar um pet inteiro por um modelo teu. Dá-lhe o mesmo nome (o id, por exemplo
