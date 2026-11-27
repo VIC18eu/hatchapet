@@ -17,11 +17,14 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
-local Remotes = require(Shared.Remotes)
 local TradeConfig = require(Shared.Config.Trade)
 local Worlds = require(Shared.Config.Worlds)
 
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
+
 local PROMPT_NAME = "TravelPrompt"
+local MAX_WORLD_ID_LENGTH = 16
 local WORLD_NAMES = { Main = "your zoo", Trade = "the Trade Plaza" }
 
 local TravelService = {}
@@ -127,12 +130,12 @@ end
 
 function TravelService.init(registry)
 	services = registry
-	Remotes.getFunction("TravelToWorld").OnServerInvoke = function(player, worldId)
-		if type(worldId) ~= "string" then
+	RemoteGuard.onInvoke("TravelToWorld", function(player, worldId)
+		if not Validate.isText(worldId, MAX_WORLD_ID_LENGTH) then
 			return false, "Unknown destination"
 		end
 		return TravelService.travel(player, worldId)
-	end
+	end, { cooldownSeconds = 1 })
 end
 
 function TravelService.start()

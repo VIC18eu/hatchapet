@@ -14,8 +14,10 @@
 ]]
 
 local Shared = game:GetService("ReplicatedStorage").Shared
-local Remotes = require(Shared.Remotes)
 local Rewards = require(Shared.Config.Rewards)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 local SECONDS_PER_DAY = 86400
 local TICK_SECONDS = 5
@@ -232,7 +234,8 @@ end
 local function onClaimQuest(player: Player, entryIndex: unknown, periodName: unknown): (boolean, string?)
 	local data = services.DataService.get(player)
 	local period: Period = if periodName == "Weekly" then "Weekly" else "Daily"
-	local entry = data and type(entryIndex) == "number" and getPeriodData(data, period).entries[entryIndex]
+	local entries = data and getPeriodData(data, period).entries
+	local entry = if entries and Validate.isWholeNumber(entryIndex, 1, #entries) then entries[entryIndex :: number] else nil
 	if not entry then
 		return false
 	end
@@ -281,7 +284,7 @@ end
 
 local function onClaimAchievement(player: Player, achievementId: unknown): (boolean, string?)
 	local data = services.DataService.get(player)
-	local achievement = data and type(achievementId) == "string" and achievementsById[achievementId]
+	local achievement = if data and type(achievementId) == "string" then achievementsById[achievementId] else nil
 	if not achievement then
 		return false
 	end
@@ -343,9 +346,9 @@ end
 
 function QuestService.init(registry)
 	services = registry
-	Remotes.getFunction("ClaimQuest").OnServerInvoke = onClaimQuest
-	Remotes.getFunction("ClaimQuestBonus").OnServerInvoke = onClaimBonus
-	Remotes.getFunction("ClaimAchievement").OnServerInvoke = onClaimAchievement
+	RemoteGuard.onInvoke("ClaimQuest", onClaimQuest)
+	RemoteGuard.onInvoke("ClaimQuestBonus", onClaimBonus)
+	RemoteGuard.onInvoke("ClaimAchievement", onClaimAchievement)
 	services.StateService.registerProvider("quests", buildClientState)
 end
 

@@ -13,7 +13,9 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local PetInfo = require(Shared.PetInfo)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
-local Remotes = require(Shared.Remotes)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 -- Anti-spam only; selling is a deliberate two-click action in the UI.
 local MIN_SECONDS_BETWEEN_SALES = 0.15
@@ -21,16 +23,6 @@ local MIN_SECONDS_BETWEEN_SALES = 0.15
 local SellService = {}
 
 local services
-local lastSaleAt: { [Player]: number } = {}
-
-local function isThrottled(player: Player): boolean
-	local now = os.clock()
-	if (lastSaleAt[player] or 0) + MIN_SECONDS_BETWEEN_SALES > now then
-		return true
-	end
-	lastSaleAt[player] = now
-	return false
-end
 
 function SellService.sellPet(player: Player, uid: string): (boolean, string?)
 	local data = services.DataService.get(player)
@@ -71,22 +63,19 @@ end
 
 function SellService.init(registry)
 	services = registry
-	Remotes.getFunction("SellPet").OnServerInvoke = function(player, uid)
-		if type(uid) ~= "string" or isThrottled(player) then
-			return false
+	local saleLimit = { cooldownSeconds = MIN_SECONDS_BETWEEN_SALES }
+	RemoteGuard.onInvoke("SellPet", function(player, uid)
+		if not Validate.isUid(uid) then
+			return false, "Pet not found"
 		end
 		return SellService.sellPet(player, uid)
-	end
-	Remotes.getFunction("SellDna").OnServerInvoke = function(player, uid)
-		if type(uid) ~= "string" or isThrottled(player) then
-			return false
+	end, saleLimit)
+	RemoteGuard.onInvoke("SellDna", function(player, uid)
+		if not Validate.isUid(uid) then
+			return false, "DNA not found"
 		end
 		return SellService.sellDna(player, uid)
-	end
-end
-
-function SellService.unloadPlayer(player: Player)
-	lastSaleAt[player] = nil
+	end, saleLimit)
 end
 
 return SellService

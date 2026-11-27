@@ -19,9 +19,11 @@ local Odds = require(Shared.Odds)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
 local Rarities = require(Shared.Config.Rarities)
-local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local WeightedRandom = require(Shared.Util.WeightedRandom)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 -- Anti-spam only; the client spin animation is the real pacing.
 local MIN_SECONDS_BETWEEN_SPINS = 0.4
@@ -38,7 +40,6 @@ local DnaService = {
 
 local services
 local pendingOffers: { [Player]: { Offer } } = {}
-local lastSpinAt: { [Player]: number } = {}
 local characterConnections: { [Player]: RBXScriptConnection } = {}
 local random = Random.new()
 
@@ -142,21 +143,21 @@ local function holdDna(player: Player, data, dna: Dna)
 	refreshHeldTool(player)
 end
 
+local function rollOffer(player: Player, data): Offer
+	local isFirstPurchase = data.stats.DnaBought == 0
+	local petId = if isFirstPurchase then rollStarterPetId(player, data.money) else rollPetId(player, 1)
+	return { petId = petId, price = PetMath.getDnaPrice(petId) }
+end
+
 local function onSpin(player: Player)
 	local data = services.DataService.get(player)
 	if not data then
 		return nil
 	end
-	local now = os.clock()
-	if (lastSpinAt[player] or 0) + MIN_SECONDS_BETWEEN_SPINS > now then
-		return nil
-	end
-	lastSpinAt[player] = now
 
 	local offers: { Offer } = {}
 	for _ = 1, services.MonetizationService.getSpinOfferCount(player) do
-		local petId = if data.stats.DnaBought == 0 then rollStarterPetId(player, data.money) else rollPetId(player, 1)
-		table.insert(offers, { petId = petId, price = PetMath.getDnaPrice(petId) })
+		table.insert(offers, rollOffer(player, data))
 	end
 	pendingOffers[player] = offers
 	data.stats.Spins += 1
@@ -175,7 +176,7 @@ local function onRespondToOffer(player: Player, offerIndex: unknown): (boolean, 
 		pendingOffers[player] = nil
 		return true
 	end
-	local offer = if type(offerIndex) == "number" then offers[offerIndex] else nil
+	local offer = if Validate.isWholeNumber(offerIndex, 1, #offers) then offers[offerIndex :: number] else nil
 	if not offer then
 		return false, "No offer"
 	end
@@ -199,7 +200,7 @@ end
 
 local function onHoldDna(player: Player, uid: unknown): boolean
 	local data = services.DataService.get(player)
-	if not data or type(uid) ~= "string" then
+	if not data or not Validate.isUid(uid) then
 		return false
 	end
 	for index, dna in data.dnaInventory do
@@ -250,11 +251,11 @@ end
 
 function DnaService.init(registry)
 	services = registry
-	Remotes.getFunction("RequestSpin").OnServerInvoke = onSpin
-	Remotes.getFunction("RespondToOffer").OnServerInvoke = onRespondToOffer
-	Remotes.getFunction("UpdateSpinSettings").OnServerInvoke = onUpdateSpinSettings
-	Remotes.getFunction("HoldDna").OnServerInvoke = onHoldDna
-	Remotes.getFunction("BuyLuckUpgrade").OnServerInvoke = onBuyLuckUpgrade
+	RemoteGuard.onInvoke("RequestSpin", onSpin, { cooldownSeconds = MIN_SECONDS_BETWEEN_SPINS })
+	RemoteGuard.onInvoke("RespondToOffer", onRespondToOffer)
+	RemoteGuard.onInvoke("UpdateSpinSettings", onUpdateSpinSettings)
+	RemoteGuard.onInvoke("HoldDna", onHoldDna)
+	RemoteGuard.onInvoke("BuyLuckUpgrade", onBuyLuckUpgrade)
 
 	services.StateService.registerProvider("luckFactor", DnaService.getLuckFactor)
 	services.StateService.registerProvider("spin", function(player)
@@ -278,7 +279,6 @@ end
 
 function DnaService.unloadPlayer(player: Player)
 	pendingOffers[player] = nil
-	lastSpinAt[player] = nil
 	if characterConnections[player] then
 		characterConnections[player]:Disconnect()
 		characterConnections[player] = nil

@@ -37,6 +37,9 @@ local Rarities = require(Shared.Config.Rarities)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
+
 local VISUAL_REFRESH_SECONDS = 1
 local LOCKED_COLOR = Color3.fromRGB(120, 120, 135)
 
@@ -48,6 +51,10 @@ local services
 local random = Random.new()
 
 type IncubatorState = "Locked" | "Purchasable" | "Empty" | "Incubating" | "Ready"
+
+local function isValidIncubatorNumber(number: unknown): boolean
+	return Validate.isWholeNumber(number, 1, Economy.INCUBATOR_MAX_COUNT)
+end
 
 local function getSlot(data, number: number)
 	return data.incubators[tostring(number)]
@@ -347,7 +354,6 @@ function IncubatorService.cutRandomIncubator(player: Player, seconds: number): (
 	return handle.number, handle.capsule.Position
 end
 
--- Pulls every incubating DNA of the player `seconds` closer (Wishing Star). Returns how many.
 -- A weather event started: every DNA still incubating in this server remembers it.
 function IncubatorService.noteWeatherEvent(eventId: string)
 	for player in services.DataService.getAllLoaded() do
@@ -360,6 +366,7 @@ function IncubatorService.noteWeatherEvent(eventId: string)
 	end
 end
 
+-- Pulls every incubating DNA of the player `seconds` closer (Wishing Star). Returns how many.
 function IncubatorService.advanceAll(player: Player, seconds: number): number
 	local data = services.DataService.get(player)
 	if not data then
@@ -400,15 +407,19 @@ end
 
 function IncubatorService.init(registry)
 	services = registry
-	Remotes.getFunction("BuyIncubator").OnServerInvoke = function(player, number)
-		return IncubatorService.unlock(player, if type(number) == "number" then number else nil)
-	end
-	Remotes.getFunction("SpeedUpIncubator").OnServerInvoke = function(player, number)
-		if type(number) ~= "number" or number ~= math.floor(number) or number < 1 or number > Economy.INCUBATOR_MAX_COUNT then
+	-- Without a number the Shop button buys the leftmost locked incubator.
+	RemoteGuard.onInvoke("BuyIncubator", function(player, number)
+		if number ~= nil and not isValidIncubatorNumber(number) then
+			return false, "Invalid incubator"
+		end
+		return IncubatorService.unlock(player, number)
+	end)
+	RemoteGuard.onInvoke("SpeedUpIncubator", function(player, number)
+		if not isValidIncubatorNumber(number) then
 			return false, "Invalid incubator"
 		end
 		return IncubatorService.speedUp(player, number)
-	end
+	end)
 end
 
 function IncubatorService.start()
@@ -532,7 +543,7 @@ function IncubatorService.finishInstantly(player: Player, incubatorNumber: numbe
 	if not data then
 		return false
 	end
-	local targetNumber = incubatorNumber
+	local targetNumber = if isValidIncubatorNumber(incubatorNumber) then incubatorNumber else nil
 	if not targetNumber or getState(data, targetNumber) ~= "Incubating" then
 		targetNumber = nil
 		local soonestReadyAt = math.huge

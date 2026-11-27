@@ -34,6 +34,9 @@ local PetInfo = require(Shared.PetInfo)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
+
 local FusionService = {
 	fused = Signal.new(), -- (player, pet)
 }
@@ -72,10 +75,7 @@ local function getSlotCount(): number
 end
 
 local function isValidSlotIndex(slotIndex: unknown): boolean
-	return type(slotIndex) == "number"
-		and slotIndex == math.floor(slotIndex)
-		and slotIndex >= 1
-		and slotIndex <= getSlotCount()
+	return Validate.isWholeNumber(slotIndex, 1, getSlotCount())
 end
 
 local function isSlotUnlocked(data, slotIndex: number): boolean
@@ -213,19 +213,19 @@ end
 function FusionService.init(registry)
 	services = registry
 
-	Remotes.getFunction("StartFusion").OnServerInvoke = function(player, uidA, uidB, slotIndex)
-		if type(uidA) ~= "string" or type(uidB) ~= "string" then
+	RemoteGuard.onInvoke("StartFusion", function(player, uidA, uidB, slotIndex)
+		if not Validate.isUid(uidA) or not Validate.isUid(uidB) then
 			return false, "Pick two pets"
 		end
 		if slotIndex ~= nil and not isValidSlotIndex(slotIndex) then
 			return false, "Invalid slot"
 		end
 		return FusionService.startFusion(player, uidA, uidB, slotIndex)
-	end
-	Remotes.getFunction("CancelFusion").OnServerInvoke = withSlot(FusionService.cancelFusion)
-	Remotes.getFunction("ClaimFusion").OnServerInvoke = withSlot(FusionService.claimFusion)
-	Remotes.getFunction("SpeedUpFusion").OnServerInvoke = withSlot(FusionService.speedUp)
-	Remotes.getFunction("UnlockFusionSlot").OnServerInvoke = withSlot(FusionService.unlockSlotWithCrystals)
+	end)
+	RemoteGuard.onInvoke("CancelFusion", withSlot(FusionService.cancelFusion))
+	RemoteGuard.onInvoke("ClaimFusion", withSlot(FusionService.claimFusion))
+	RemoteGuard.onInvoke("SpeedUpFusion", withSlot(FusionService.speedUp))
+	RemoteGuard.onInvoke("UnlockFusionSlot", withSlot(FusionService.unlockSlotWithCrystals))
 
 	services.StateService.registerProvider("fusion", buildClientState)
 end

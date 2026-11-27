@@ -30,6 +30,8 @@ local Signal = require(Shared.Util.Signal)
 local TradeConfig = require(Shared.Config.Trade)
 
 local PetTransfer = require(script.Parent.Parent.Trade.PetTransfer)
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 local MIN_SECONDS_BETWEEN_UPDATES = 0.05
 local MAX_HISTORY_NAMES = 12
@@ -58,7 +60,6 @@ local sessionsByPlayer: { [Player]: Session } = {}
 -- pendingRequests[target][requester] = os.clock() when it expires
 local pendingRequests: { [Player]: { [Player]: number } } = {}
 local lastRequestAt: { [Player]: number } = {}
-local lastUpdateAt: { [Player]: number } = {}
 
 -- Helpers ------------------------------------------------------------------------------
 
@@ -66,6 +67,14 @@ local function notify(player: Player, message: string, kind: string)
 	if player.Parent then
 		services.StateService.notify(player, message, kind)
 	end
+end
+
+local function findPlayerByUserId(userId: unknown): Player?
+	-- Studio test players have negative UserIds, so any whole number is accepted.
+	if not Validate.isWholeNumber(userId, -math.huge, math.huge) then
+		return nil
+	end
+	return Players:GetPlayerByUserId(userId :: number)
 end
 
 local function getPartner(session: Session, player: Player): Player
@@ -241,9 +250,8 @@ local function execute(session: Session)
 			table.insert(namesFromSecond, describePet(pet))
 		end
 	end
-	firstData.money = firstData.money - firstOffer.money + secondOffer.money
+	firstData.money = math.min(firstData.money - firstOffer.money + secondOffer.money, FusionConfig.MAX_VALUE)
 	secondData.money = math.min(secondData.money - secondOffer.money + firstOffer.money, FusionConfig.MAX_VALUE)
-	firstData.money = math.min(firstData.money, FusionConfig.MAX_VALUE)
 	firstData.stats.Trades += 1
 	secondData.stats.Trades += 1
 	recordHistory(firstData, second, namesFromFirst, namesFromSecond, firstOffer.money, secondOffer.money)
@@ -392,7 +400,7 @@ end
 -- Session updates -------------------------------------------------------------------------
 
 local function addPet(session: Session, player: Player, uid: any): (boolean, string?)
-	if type(uid) ~= "string" then
+	if not Validate.isUid(uid) then
 		return false, "Bad pet"
 	end
 	local data = services.DataService.get(player)
@@ -426,7 +434,7 @@ local function removePet(session: Session, player: Player, uid: any): (boolean, 
 end
 
 local function setMoney(session: Session, player: Player, amount: any): (boolean, string?)
-	if type(amount) ~= "number" or amount ~= amount or amount < 0 or amount == math.huge then
+	if not Validate.isFiniteNumber(amount) or amount < 0 then
 		return false, "Bad amount"
 	end
 	local data = services.DataService.get(player)
@@ -450,11 +458,6 @@ function TradeService.update(player: Player, action: any, value: any): (boolean,
 	if session.isExecuting then
 		return false, "The trade is going through"
 	end
-	local now = os.clock()
-	if (lastUpdateAt[player] or 0) + MIN_SECONDS_BETWEEN_UPDATES > now then
-		return false, "Slow down!"
-	end
-	lastUpdateAt[player] = now
 
 	if action == "addPet" then
 		return addPet(session, player, value)
@@ -479,23 +482,24 @@ function TradeService.init(registry)
 	services = registry
 	tradeEvent = Remotes.getEvent("TradeEvent")
 
-	Remotes.getFunction("RequestTrade").OnServerInvoke = function(player, targetUserId)
-		local target = if type(targetUserId) == "number" then Players:GetPlayerByUserId(targetUserId) else nil
+	RemoteGuard.onInvoke("RequestTrade", function(player, targetUserId)
+		local target = findPlayerByUserId(targetUserId)
 		if not target then
 			return false, "Player not found"
 		end
 		return TradeService.requestTrade(player, target)
-	end
-	Remotes.getFunction("RespondToTrade").OnServerInvoke = function(player, fromUserId, isAccepted)
-		local requester = if type(fromUserId) == "number" then Players:GetPlayerByUserId(fromUserId) else nil
+	end)
+	RemoteGuard.onInvoke("RespondToTrade", function(player, fromUserId, isAccepted)
+		local requester = findPlayerByUserId(fromUserId)
 		if not requester then
 			return false, "Player not found"
 		end
 		return TradeService.respond(player, requester, isAccepted == true)
-	end
-	Remotes.getFunction("UpdateTrade").OnServerInvoke = function(player, action, value)
-		return TradeService.update(player, action, value)
-	end
+	end)
+	RemoteGuard.onInvoke("UpdateTrade", TradeService.update, {
+		maxPerSecond = 1 / MIN_SECONDS_BETWEEN_UPDATES,
+		burst = 5,
+	})
 end
 
 local function leaveEverything(player: Player)
@@ -509,7 +513,6 @@ end
 function TradeService.unloadPlayer(player: Player)
 	leaveEverything(player)
 	lastRequestAt[player] = nil
-	lastUpdateAt[player] = nil
 end
 
 function TradeService.onPlayerTravelling(player: Player)

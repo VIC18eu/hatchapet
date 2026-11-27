@@ -27,8 +27,17 @@ local PetMath = require(Shared.PetMath)
 local Remotes = require(Shared.Remotes)
 local TradeConfig = require(Shared.Config.Trade)
 
-local PetTransfer = require(script.Parent.Parent.Trade.PetTransfer)
 local BoothBuilder = require(script.Parent.Parent.World.BoothBuilder)
+local PetTransfer = require(script.Parent.Parent.Trade.PetTransfer)
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
+
+-- Booth titles go through Roblox's text filter (a web call): keep owners from spamming it.
+local MIN_SECONDS_BETWEEN_TITLE_CHANGES = 2
+local MAX_PRICE_TEXT_LENGTH = 32
+
+local SOLD_TEXT_COLOR = "#78FF5A"
+local OWNER_TEXT_COLOR = "#FFD232"
 
 type Listing = { uid: string, price: number, model: Model? }
 
@@ -46,6 +55,7 @@ local services
 local boothEvent: RemoteEvent
 local booths: { [number]: Booth } = {}
 local boothByPlayer: { [Player]: Booth } = {}
+local lastTitleChangeAt: { [Player]: number } = {}
 
 -- Helpers ------------------------------------------------------------------------------
 
@@ -59,9 +69,15 @@ local function escapeRichText(text: string): string
 	return (string.gsub(string.gsub(string.gsub(text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
 end
 
+-- A price typed by the seller ("1.5M" or 1500000) as a whole number in the allowed range.
 local function parsePrice(raw: any): number?
-	local price = if type(raw) == "number" then raw elseif type(raw) == "string" then NumberFormat.parse(raw) else nil
-	if not price or price ~= price or price == math.huge then
+	local price = nil
+	if type(raw) == "number" then
+		price = raw
+	elseif Validate.isText(raw, MAX_PRICE_TEXT_LENGTH) then
+		price = NumberFormat.parse(raw)
+	end
+	if not Validate.isFiniteNumber(price) then
 		return nil
 	end
 	price = math.floor(price)
@@ -90,9 +106,10 @@ local function renderSign(booth: Booth)
 		return
 	end
 	if booth.owner then
-		label.Text = `<font color="#FFD232">{escapeRichText(booth.owner.DisplayName)}'s Booth</font>\n{escapeRichText(booth.title)}`
+		local ownerName = escapeRichText(booth.owner.DisplayName)
+		label.Text = `<font color="{OWNER_TEXT_COLOR}">{ownerName}'s Booth</font>\n{escapeRichText(booth.title)}`
 	else
-		label.Text = `<font color="#78FF5A">FREE BOOTH</font>\nClaim it to sell your pets!`
+		label.Text = `<font color="{SOLD_TEXT_COLOR}">FREE BOOTH</font>\nClaim it to sell your pets!`
 	end
 end
 
@@ -161,7 +178,9 @@ local function renderSlot(booth: Booth, index: number)
 		billboard.Enabled = true
 		local label = billboard:FindFirstChild("Label") :: TextLabel?
 		if label then
-			label.Text = `<font color="#{rarity.color:ToHex()}">{escapeRichText(PetInfo.getDisplayName(pet))}</font>\n<font color="#78FF5A">{NumberFormat.money(listing.price)}</font>`
+			local petName = escapeRichText(PetInfo.getDisplayName(pet))
+			local priceText = NumberFormat.money(listing.price)
+			label.Text = `<font color="#{rarity.color:ToHex()}">{petName}</font>\n<font color="{SOLD_TEXT_COLOR}">{priceText}</font>`
 		end
 	end
 	if prompt then
@@ -252,7 +271,7 @@ end
 local function listPet(player: Player, booth: Booth, payload): (boolean, string?)
 	local uid = payload.uid
 	local price = parsePrice(payload.price)
-	if type(uid) ~= "string" then
+	if not Validate.isUid(uid) then
 		return false, "Pick a pet"
 	end
 	if not price then
@@ -281,9 +300,10 @@ local function listPet(player: Player, booth: Booth, payload): (boolean, string?
 end
 
 local function getListingArgument(booth: Booth, payload): (number?, Listing?)
-	local index = if type(payload.slot) == "number" then math.floor(payload.slot) else nil
-	local listing = index and booth.listings[index]
-	return index, listing
+	if not Validate.isWholeNumber(payload.slot, 1, TradeConfig.BOOTH_MAX_LISTINGS) then
+		return nil, nil
+	end
+	return payload.slot, booth.listings[payload.slot]
 end
 
 local function setPrice(booth: Booth, payload): (boolean, string?)
@@ -313,9 +333,27 @@ local function unlist(booth: Booth, payload): (boolean, string?)
 	return true
 end
 
+local function isChangingTitleTooFast(player: Player): boolean
+	local now = os.clock()
+	if (lastTitleChangeAt[player] or 0) + MIN_SECONDS_BETWEEN_TITLE_CHANGES > now then
+		return true
+	end
+	lastTitleChangeAt[player] = now
+	return false
+end
+
+-- Control characters become spaces and the title is cut to its maximum length.
+local function cleanTitle(raw: unknown): string
+	local text = if type(raw) == "string" then raw else ""
+	text = string.gsub(text, "%c", " ")
+	return string.sub(text, 1, TradeConfig.BOOTH_TITLE_MAX_LENGTH)
+end
+
 local function setTitle(player: Player, booth: Booth, payload): (boolean, string?)
-	local text = if type(payload.text) == "string" then payload.text else ""
-	text = string.sub(string.gsub(text, "[%c]", " "), 1, TradeConfig.BOOTH_TITLE_MAX_LENGTH)
+	if isChangingTitleTooFast(player) then
+		return false, "Wait a moment before changing the title again"
+	end
+	local text = cleanTitle(payload.text)
 	if string.match(text, "^%s*$") then
 		booth.title = TradeConfig.BOOTH_DEFAULT_TITLE
 		onBoothChanged(booth)
@@ -361,9 +399,32 @@ end
 
 -- Buying --------------------------------------------------------------------------------
 
+local function recordBoothHistory(data, partner: Player, entry: { got: { string }, gave: { string }, moneyGiven: number, moneyGot: number })
+	table.insert(data.tradeHistory, 1, {
+		at = os.time(),
+		kind = "booth",
+		partnerUserId = partner.UserId,
+		partnerName = partner.DisplayName,
+		gave = entry.gave,
+		got = entry.got,
+		moneyGiven = entry.moneyGiven,
+		moneyGot = entry.moneyGot,
+	})
+	while #data.tradeHistory > TradeConfig.HISTORY_SIZE do
+		table.remove(data.tradeHistory)
+	end
+end
+
+local function findListing(boothId: unknown, slotIndex: unknown): (Booth?, Listing?)
+	local booth = if Validate.isWholeNumber(boothId, 1, math.huge) then booths[boothId :: number] else nil
+	if not booth or not Validate.isWholeNumber(slotIndex, 1, TradeConfig.BOOTH_MAX_LISTINGS) then
+		return booth, nil
+	end
+	return booth, booth.listings[slotIndex :: number]
+end
+
 function BoothService.buy(buyer: Player, boothId: any, slotIndex: any, expectedUid: any, expectedPrice: any): (boolean, string?)
-	local booth = if type(boothId) == "number" then booths[boothId] else nil
-	local listing = booth and type(slotIndex) == "number" and booth.listings[slotIndex]
+	local booth, listing = findListing(boothId, slotIndex)
 	if not booth or not listing then
 		return false, "That pet is no longer for sale"
 	end
@@ -406,21 +467,8 @@ function BoothService.buy(buyer: Player, boothId: any, slotIndex: any, expectedU
 	booth.listings[slotIndex] = nil
 
 	local petName = PetInfo.getFullName(pet)
-	for _, entry in { { data = buyerData, partner = seller, got = { petName }, gave = {}, moneyGiven = price, moneyGot = 0 }, { data = sellerData, partner = buyer, got = {}, gave = { petName }, moneyGiven = 0, moneyGot = earnings } } do
-		table.insert(entry.data.tradeHistory, 1, {
-			at = os.time(),
-			kind = "booth",
-			partnerUserId = entry.partner.UserId,
-			partnerName = entry.partner.DisplayName,
-			gave = entry.gave,
-			got = entry.got,
-			moneyGiven = entry.moneyGiven,
-			moneyGot = entry.moneyGot,
-		})
-		while #entry.data.tradeHistory > TradeConfig.HISTORY_SIZE do
-			table.remove(entry.data.tradeHistory)
-		end
-	end
+	recordBoothHistory(buyerData, seller, { got = { petName }, gave = {}, moneyGiven = price, moneyGot = 0 })
+	recordBoothHistory(sellerData, buyer, { got = {}, gave = { petName }, moneyGiven = 0, moneyGot = earnings })
 
 	onBoothChanged(booth)
 	for _, player in { buyer, seller } do
@@ -487,12 +535,8 @@ end
 function BoothService.init(registry)
 	services = registry
 	boothEvent = Remotes.getEvent("BoothEvent")
-	Remotes.getFunction("BoothAction").OnServerInvoke = function(player, action, payload)
-		return BoothService.act(player, action, payload)
-	end
-	Remotes.getFunction("BuyBoothListing").OnServerInvoke = function(player, boothId, slot, expectedUid, expectedPrice)
-		return BoothService.buy(player, boothId, slot, expectedUid, expectedPrice)
-	end
+	RemoteGuard.onInvoke("BoothAction", BoothService.act)
+	RemoteGuard.onInvoke("BuyBoothListing", BoothService.buy)
 	services.StateService.registerProvider("booth", buildOwnerView)
 end
 
@@ -521,6 +565,7 @@ end
 
 function BoothService.unloadPlayer(player: Player)
 	release(player)
+	lastTitleChangeAt[player] = nil
 end
 
 function BoothService.onPlayerTravelling(player: Player)

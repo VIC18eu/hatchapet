@@ -19,10 +19,11 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Crystals = require(Shared.Config.Crystals)
 local Products = require(Shared.Config.Products)
-local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Traits = require(Shared.Config.Traits)
 local Worlds = require(Shared.Config.Worlds)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
 
 local CrystalService = {
 	-- (player, amount, reason) after crystals are spent.
@@ -137,7 +138,6 @@ function CrystalService.getLuckBonus(player: Player): number
 	return bonus
 end
 
--- Checks whether `item` can be given right now (before any crystals are spent).
 --[[
 	Free boost time from a pet ability (Wishing Star): extends the crystal shop boost
 	`boostKey` by `seconds`, never past Crystals.BOOST_MAX_SECONDS left.
@@ -178,6 +178,7 @@ function CrystalService.grantCapped(player: Player, amount: number, source: stri
 	return granted
 end
 
+-- Why `item` can't be given right now (checked before any crystals are spent), or nil.
 local function getGrantBlockReason(player: Player, data, item: Crystals.ShopItem): string?
 	if Worlds.isTradeWorld() then
 		return "The crystal shop is in your zoo!"
@@ -337,9 +338,9 @@ end
 function CrystalService.init(registry)
 	services = registry
 	if not Worlds.isTradeWorld() then
-		Remotes.getFunction("BuyCrystalItem").OnServerInvoke = onBuyItem
-		Remotes.getFunction("BuyDailyDeal").OnServerInvoke = onBuyDailyDeal
-		Remotes.getFunction("ClaimCrystalMine").OnServerInvoke = onClaimMine
+		RemoteGuard.onInvoke("BuyCrystalItem", onBuyItem)
+		RemoteGuard.onInvoke("BuyDailyDeal", onBuyDailyDeal)
+		RemoteGuard.onInvoke("ClaimCrystalMine", onClaimMine)
 	end
 	services.StateService.registerProvider("crystalShop", buildClientState)
 end

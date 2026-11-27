@@ -33,6 +33,8 @@ local Remotes = require(Shared.Remotes)
 local AdminFolder = script.Parent.Parent.Admin
 local AdminActions = require(AdminFolder.AdminActions)
 local AdminCommands = require(AdminFolder.AdminCommands)
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 local STORE_NAME = "HatchAPet_Admin_v1"
 local BANS_KEY = "Bans"
@@ -41,6 +43,7 @@ local MESSAGING_TOPIC = "HatchAPetAdmin"
 local BAN_REFRESH_SECONDS = 60
 local LOG_FLUSH_SECONDS = 30
 local MUTE_CHECK_SECONDS = 5
+local MAX_REQUEST_NAME_LENGTH = 64
 
 export type Role = AdminConfig.RoleName
 
@@ -77,7 +80,6 @@ local groupRoles: { [number]: Role? } = {}
 local bans: { [string]: BanEntry } = {}
 local mutes: { [number]: number } = {} -- userId -> expiresAt (0 = until unmuted)
 local joinedAt: { [Player]: number } = {}
-local requestCounts: { [Player]: { windowStart: number, count: number } } = {}
 local auditLog: { LogEntry } = {}
 local isLogDirty = false
 
@@ -464,17 +466,6 @@ end
 
 -- Request handling -----------------------------------------------------------
 
-local function isRateLimited(player: Player): boolean
-	local now = os.clock()
-	local bucket = requestCounts[player]
-	if not bucket or now - bucket.windowStart >= 1 then
-		requestCounts[player] = { windowStart = now, count = 1 }
-		return false
-	end
-	bucket.count += 1
-	return bucket.count > AdminConfig.MAX_REQUESTS_PER_SECOND
-end
-
 -- Can `admin` use a player-scope action on `target`? Self is always allowed.
 function AdminService.canTarget(admin: Player, target: Player): boolean
 	return admin == target or AdminService.getLevel(admin) > AdminService.getLevel(target)
@@ -628,10 +619,7 @@ local function onAdminRequest(player: Player, requestType: unknown, name: unknow
 	if AdminService.getLevel(player) <= 0 then
 		return false, "Not an admin"
 	end
-	if isRateLimited(player) then
-		return false, "Slow down!"
-	end
-	if type(name) ~= "string" then
+	if not Validate.isText(name, MAX_REQUEST_NAME_LENGTH) then
 		return false, "Bad request"
 	end
 	local body = if type(payload) == "table" then payload :: any else {}
@@ -677,7 +665,10 @@ function AdminService.init(registry)
 	local isOk, result = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
 	store = if isOk then result else nil
 	adminEvent = Remotes.getEvent("AdminEvent")
-	Remotes.getFunction("AdminRequest").OnServerInvoke = onAdminRequest
+	RemoteGuard.onInvoke("AdminRequest", onAdminRequest, {
+		maxPerSecond = AdminConfig.MAX_REQUESTS_PER_SECOND,
+		burst = AdminConfig.MAX_REQUESTS_PER_SECOND,
+	})
 	AdminActions.validateCatalog(AdminCatalog)
 	AdminCommands.init(AdminService)
 end
@@ -741,7 +732,6 @@ end
 
 function AdminService.unloadPlayer(player: Player)
 	joinedAt[player] = nil
-	requestCounts[player] = nil
 	groupRoles[player.UserId] = nil
 	AdminCommands.detach(player)
 end

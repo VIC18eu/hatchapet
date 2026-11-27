@@ -10,9 +10,14 @@ local NumberFormat = require(Shared.Util.NumberFormat)
 local PetFactory = require(Shared.PetFactory)
 local PetInfo = require(Shared.PetInfo)
 local PetMath = require(Shared.PetMath)
-local Remotes = require(Shared.Remotes)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 local PET_PROMPT_DISTANCE = 9
+local LABEL_OUTLINE_COLOR = Color3.fromRGB(27, 27, 58)
+local TRAIT_TEXT_COLOR = "#FFE27A"
+local INCOME_TEXT_COLOR = "#78FF5A"
 -- Billboard studs per text line.
 local LABEL_LINE_HEIGHT = 0.85
 
@@ -26,29 +31,38 @@ local function toHex(color: Color3): string
 	return "#" .. color:ToHex()
 end
 
--- Billboard text and its line count (the billboard grows with extra lines).
-local function buildPetLabelText(pet): (string, number)
-	local rarity = PetInfo.getRarity(pet)
-	local lines = {}
+local function colored(text: string, hexColor: string): string
+	return `<font color="{hexColor}">{text}</font>`
+end
 
+-- "Shiny Gold" in each modifier's colour, or nil when the pet has none.
+local function describeModifiers(pet): string?
 	local modifierNames = {}
 	for _, modifier in Modifiers.List do
 		if pet.modifiers[modifier.id] then
-			table.insert(modifierNames, `<font color="{toHex(modifier.color)}">{modifier.displayName}</font>`)
+			table.insert(modifierNames, colored(modifier.displayName, toHex(modifier.color)))
 		end
 	end
-	if #modifierNames > 0 then
-		table.insert(lines, table.concat(modifierNames, " "))
-	end
+	return if #modifierNames > 0 then table.concat(modifierNames, " ") else nil
+end
 
+-- Billboard text and its line count (the billboard grows with extra lines).
+local function buildPetLabelText(pet): (string, number)
+	local rarity = PetInfo.getRarity(pet)
 	local category = PetInfo.getCategory(pet)
-	table.insert(lines, `<font color="{toHex(rarity.color)}">{rarity.displayName}</font> {category.icon}`)
-	table.insert(lines, PetInfo.getFullName(pet))
 	local traitText = PetInfo.describeTraits(pet)
-	if traitText ~= "" then
-		table.insert(lines, `<font color="#FFE27A">{traitText}</font>`)
+	local lines = {}
+
+	local modifierLine = describeModifiers(pet)
+	if modifierLine then
+		table.insert(lines, modifierLine)
 	end
-	table.insert(lines, `<font color="#78FF5A">{NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet))}</font>`)
+	table.insert(lines, `{colored(rarity.displayName, toHex(rarity.color))} {category.icon}`)
+	table.insert(lines, PetInfo.getFullName(pet))
+	if traitText ~= "" then
+		table.insert(lines, colored(traitText, TRAIT_TEXT_COLOR))
+	end
+	table.insert(lines, colored(NumberFormat.moneyPerSecond(PetMath.getPetIncome(pet)), INCOME_TEXT_COLOR))
 	return table.concat(lines, "\n"), #lines
 end
 
@@ -77,7 +91,7 @@ local function addPetBillboard(model: Model, pet)
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(27, 27, 58)
+	stroke.Color = LABEL_OUTLINE_COLOR
 	stroke.Parent = label
 end
 
@@ -142,7 +156,7 @@ local function updateExpandSign(player: Player)
 	local cost = Economy.getPenExpansionCost(data.penCapacity)
 	local capacityText = `{PenService.getPetCountInPen(data)}/{data.penCapacity}`
 	if cost then
-		plot.expandLabel.Text = `EXPAND PEN\n<font color="#78FF5A">{NumberFormat.money(cost)}</font>\n🐾 {capacityText}`
+		plot.expandLabel.Text = `EXPAND PEN\n{colored(NumberFormat.money(cost), INCOME_TEXT_COLOR)}\n🐾 {capacityText}`
 		plot.expandPrompt.ActionText = `Expand ({NumberFormat.money(cost)})`
 	else
 		plot.expandLabel.Text = `PEN MAXED!\n🐾 {capacityText}`
@@ -158,21 +172,19 @@ end
 function PenService.init(registry)
 	services = registry
 
-	Remotes.getFunction("PlacePetInPen").OnServerInvoke = function(player, uid)
-		if type(uid) ~= "string" then
-			return false
+	RemoteGuard.onInvoke("PlacePetInPen", function(player, uid)
+		if not Validate.isUid(uid) then
+			return false, "Pet not found"
 		end
 		return PenService.placePet(player, uid)
-	end
-	Remotes.getFunction("RemovePetFromPen").OnServerInvoke = function(player, uid)
-		if type(uid) ~= "string" then
-			return false
+	end)
+	RemoteGuard.onInvoke("RemovePetFromPen", function(player, uid)
+		if not Validate.isUid(uid) then
+			return false, "Pet not found"
 		end
 		return PenService.removePet(player, uid)
-	end
-	Remotes.getFunction("BuyPenExpansion").OnServerInvoke = function(player)
-		return PenService.expand(player)
-	end
+	end)
+	RemoteGuard.onInvoke("BuyPenExpansion", PenService.expand)
 end
 
 function PenService.start()

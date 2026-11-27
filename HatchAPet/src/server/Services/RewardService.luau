@@ -7,8 +7,10 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
 local NumberFormat = require(Shared.Util.NumberFormat)
-local Remotes = require(Shared.Remotes)
 local Rewards = require(Shared.Config.Rewards)
+
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
 
 local MAX_CODE_LENGTH = 32
 
@@ -67,19 +69,23 @@ local function onClaimDaily(player: Player): (boolean, string?)
 end
 
 local function onClaimPlaytimeGift(player: Player, giftIndex: unknown): (boolean, string?)
-	local gift = type(giftIndex) == "number" and Rewards.PLAYTIME_GIFTS[giftIndex]
-	local startedAt = sessionStartedAt[player]
-	if not gift or not startedAt then
+	if not Validate.isWholeNumber(giftIndex, 1, #Rewards.PLAYTIME_GIFTS) then
 		return false
 	end
+	local index = giftIndex :: number
+	local gift = Rewards.PLAYTIME_GIFTS[index]
+	local startedAt = sessionStartedAt[player]
 	local claimed = claimedPlaytimeGifts[player]
-	if claimed[giftIndex :: number] then
+	if not startedAt or not claimed then
+		return false
+	end
+	if claimed[index] then
 		return false, "Already claimed"
 	end
 	if os.time() - startedAt < gift.seconds then
 		return false, "Not ready yet"
 	end
-	claimed[giftIndex :: number] = true
+	claimed[index] = true
 	local description = RewardService.grant(player, gift.reward, "playtime")
 	services.StateService.markDirty(player)
 	services.StateService.notify(player, `Gift opened: {description}!`, "success")
@@ -88,10 +94,10 @@ end
 
 local function onRedeemCode(player: Player, rawCode: unknown): (boolean, string?)
 	local data = services.DataService.get(player)
-	if not data or type(rawCode) ~= "string" or #rawCode > MAX_CODE_LENGTH then
+	if not data or not Validate.isText(rawCode, MAX_CODE_LENGTH) then
 		return false, "Invalid code"
 	end
-	local code = string.upper((string.gsub(rawCode, "%s", "")))
+	local code = string.upper((string.gsub(rawCode :: string, "%s", "")))
 	local reward = Rewards.CODES[code]
 	if not reward then
 		return false, "Invalid code"
@@ -139,16 +145,17 @@ end
 
 function RewardService.init(registry)
 	services = registry
-	Remotes.getEvent("CompleteTutorial").OnServerEvent:Connect(onCompleteTutorial)
-	Remotes.getFunction("ClaimShopGift").OnServerInvoke = onClaimShopGift
+	RemoteGuard.onEvent("CompleteTutorial", onCompleteTutorial)
+	RemoteGuard.onInvoke("ClaimShopGift", onClaimShopGift)
+	RemoteGuard.onInvoke("ClaimDailyReward", onClaimDaily)
+	RemoteGuard.onInvoke("ClaimPlaytimeGift", onClaimPlaytimeGift)
+	-- Few tries per second so codes can't be brute-forced.
+	RemoteGuard.onInvoke("RedeemCode", onRedeemCode, { maxPerSecond = 0.5, burst = 3 })
+
 	services.StateService.registerProvider("nextShopGiftAt", function(player)
 		local data = services.DataService.get(player)
 		return if data then getNextShopGiftAt(data) else 0
 	end)
-	Remotes.getFunction("ClaimDailyReward").OnServerInvoke = onClaimDaily
-	Remotes.getFunction("ClaimPlaytimeGift").OnServerInvoke = onClaimPlaytimeGift
-	Remotes.getFunction("RedeemCode").OnServerInvoke = onRedeemCode
-
 	services.StateService.registerProvider("dailyInfo", function(player)
 		local data = services.DataService.get(player)
 		return data and getDailyInfo(data)
