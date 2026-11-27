@@ -17,17 +17,20 @@
 	from the world, so players never see it and every client gets the same models.
 
 	Model attributes:
-	  PetModelKind  "Sculpt" (Epic and above: fusions graft their slots) or "Voxel"
+	  PetModelKind  "Sculpt": every species (fusions graft its slots). "Voxel" marks the old
+	                voxel models saved before Super Rare and below became sculpts: still
+	                shown, but not grafted until PetGalleryExporter.upgradeVoxels() turns
+	                them into sculpts (upgradeVoxel, keeping their Studio edits)
 	  Floats        hovering pets bob in the air instead of hopping
-	  CoatColor     sculpts only (optional): coat colour fusions recolour; else the Body part's
-	Sockets (sculpts only) are Attachments on Root named "Socket<Slot>", with attributes
-	SocketSize (reference length at scale 1) and SocketSurfaces ("Head,Crown").
+	  CoatColor     optional: coat colour fusions recolour; else the Body part's
+	Sockets are Attachments on Root named "Socket<Slot>", with attributes SocketSize
+	(reference length at scale 1) and SocketSurfaces ("Head,Crown").
 
 	Models without PetModelKind are hand-made models: they replace the species' look
 	(re-rooted on the ground under their centre) and are never grafted.
 
-	Species without a model in the place fall back to their code look (Sculpts /
-	PetAppearances), which is also what the gallery exporter writes
+	Species without a model in the place fall back to their code sculpt (Sculpts /
+	VoxelSculpt), which is also what the gallery exporter writes
 	(server/World/PetGalleryExporter).
 ]]
 
@@ -60,6 +63,10 @@ local COAT_ATTRIBUTE = "CoatColor"
 local SOCKET_SIZE_ATTRIBUTE = "SocketSize"
 local SOCKET_SURFACES_ATTRIBUTE = "SocketSurfaces"
 local GROUP_ATTRIBUTE = Sculpt.GROUP_ATTRIBUTE
+-- Attributes an upgraded voxel part copies from the code part it matches.
+local MATCHED_ATTRIBUTES = { "AnimKind", "AnimHinge", "AnimSide" }
+-- Upgrading voxel models: a saved part matches the nearest code part of the same name within this (studs).
+local UPGRADE_MATCH_DISTANCE = 1
 
 -- Clients wait this long (once) for the server to publish the models before using code looks.
 local CLIENT_WAIT_SECONDS = 10
@@ -307,13 +314,8 @@ local function groupParts(model: Model)
 	end
 end
 
---[[
-	Turns a freshly built code sculpt (scale 1, root at the origin) into its gallery model:
-	slot sub-models, socket attachments and attributes, scaled to its real size.
-]]
-function PetModelLibrary.packSculpt(model: Model, petId: string, data: SculptData): Model
-	local root = model.PrimaryPart :: BasePart
-	for slot, socket in data.sockets do
+local function addSocketAttachments(root: BasePart, sockets: { [string]: Sculpt.Socket })
+	for slot, socket in sockets do
 		local attachment = Instance.new("Attachment")
 		attachment.Name = SOCKET_PREFIX .. slot
 		attachment.Position = socket.position
@@ -323,6 +325,14 @@ function PetModelLibrary.packSculpt(model: Model, petId: string, data: SculptDat
 		end
 		attachment.Parent = root
 	end
+end
+
+--[[
+	Turns a freshly built code sculpt (scale 1, root at the origin) into its gallery model:
+	slot sub-models, socket attachments and attributes, scaled to its real size.
+]]
+function PetModelLibrary.packSculpt(model: Model, petId: string, data: SculptData): Model
+	addSocketAttachments(model.PrimaryPart :: BasePart, data.sockets)
 	groupParts(model)
 	model.Name = petId
 	model:SetAttribute(KIND_ATTRIBUTE, "Sculpt")
@@ -336,12 +346,83 @@ function PetModelLibrary.packSculpt(model: Model, petId: string, data: SculptDat
 	return model
 end
 
--- Turns a freshly built code voxel pet (root at the origin) into its gallery model.
-function PetModelLibrary.packVoxel(model: Model, petId: string): Model
+--[[
+	Turns an old voxel gallery model (PetModelKind "Voxel") into a sculpt in place, keeping
+	every edit made to it in Studio. `codeModel` / `data` are the species' code sculpt
+	(scale 1, root at the origin): each saved part takes the slot and animation hinge of the
+	nearest code part with the same name, each attachment those of the code attachment with
+	its name, and the sockets come from the code sculpt. Parts with no match (added or moved
+	far in Studio) stay in Base. Returns how many parts joined a slot and the unmatched ones.
+]]
+function PetModelLibrary.upgradeVoxel(model: Model, codeModel: Model, data: SculptData): (number, { string })
+	local root = model:FindFirstChild(ROOT_NAME)
+	assert(root and root:IsA("BasePart"), `{model.Name} has no Root part`)
+	model.PrimaryPart = root
+	local scale = model:GetScale()
+	if math.abs(scale - 1) > 1e-4 then
+		model:ScaleTo(1)
+	end
+	flatten(model)
+
+	local candidates: { [string]: { BasePart } } = {}
+	for _, part in codeModel:GetChildren() do
+		if part:IsA("BasePart") and part ~= codeModel.PrimaryPart then
+			candidates[part.Name] = candidates[part.Name] or {}
+			table.insert(candidates[part.Name], part)
+		end
+	end
+	local codeAttachments: { [string]: Attachment } = {}
+	local codeRoot = codeModel.PrimaryPart
+	for _, child in (if codeRoot then codeRoot:GetChildren() else {}) do
+		if child:IsA("Attachment") then
+			codeAttachments[child.Name] = child
+		end
+	end
+
+	local toLocal = root.CFrame:Inverse()
+	local grouped, unmatched = 0, {}
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") or part == root then
+			continue
+		end
+		local position = (toLocal * part.CFrame).Position
+		local options = candidates[part.Name] or {}
+		local bestIndex, bestDistance = nil, UPGRADE_MATCH_DISTANCE
+		for index, candidate in options do
+			local distance = (candidate.Position - position).Magnitude
+			if distance <= bestDistance then
+				bestIndex, bestDistance = index, distance
+			end
+		end
+		if bestIndex then
+			local match = table.remove(options, bestIndex)
+			local slot = match:GetAttribute(GROUP_ATTRIBUTE)
+			part:SetAttribute(GROUP_ATTRIBUTE, slot)
+			for _, name in MATCHED_ATTRIBUTES do
+				part:SetAttribute(name, match:GetAttribute(name))
+			end
+			if slot then
+				grouped += 1
+			end
+		else
+			table.insert(unmatched, part.Name)
+		end
+	end
+	for _, child in root:GetChildren() do
+		if child:IsA("Attachment") then
+			local match = codeAttachments[child.Name]
+			child:SetAttribute(GROUP_ATTRIBUTE, if match then match:GetAttribute(GROUP_ATTRIBUTE) else nil)
+		end
+	end
+
+	addSocketAttachments(root, data.sockets)
 	groupParts(model)
-	model.Name = petId
-	model:SetAttribute(KIND_ATTRIBUTE, "Voxel")
-	return model
+	model:SetAttribute(KIND_ATTRIBUTE, "Sculpt")
+	model:SetAttribute(FLOATS_ATTRIBUTE, data.isFloating)
+	if math.abs(scale - 1) > 1e-4 then
+		model:ScaleTo(scale)
+	end
+	return grouped, unmatched
 end
 
 -- Runtime ------------------------------------------------------------------------------------

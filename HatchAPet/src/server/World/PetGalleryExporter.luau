@@ -12,13 +12,19 @@
 
 		require(game.ServerScriptService.Server.World.PetGalleryExporter).generate(true)
 	  rebuilds the whole gallery from code (every edit made in Studio is lost).
+
+		require(game.ServerScriptService.Server.World.PetGalleryExporter).upgradeVoxels()
+	  turns the old voxel models (Super Rare and below, saved before every species became
+	  a sculpt) into sculpts with fusion slots and sockets, keeping their Studio edits.
+
+	Every species is written as a sculpt (PetModelKind "Sculpt"): its slot sub-models and
+	sockets let fusions graft its parts.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local PetFactory = require(Shared.PetFactory)
 local PetModelLibrary = require(Shared.PetFactory.PetModelLibrary)
 local SculptBuilder = require(Shared.PetFactory.SculptBuilder)
 local Pets = require(Shared.Config.Pets)
@@ -48,13 +54,11 @@ local function assertEditMode()
 	assert(not RunService:IsRunning(), "PetGalleryExporter only runs in Edit mode (stop Play first).")
 end
 
--- The species' code look, packed as a gallery model (slot sub-models, sockets, attributes).
+-- The species' code sculpt, packed as a gallery model (slot sub-models, sockets, attributes).
 local function buildGalleryModel(petId: string): Model
 	local sculptModel, sculptData = SculptBuilder.buildCodeSculpt(petId)
-	if sculptModel and sculptData then
-		return PetModelLibrary.packSculpt(sculptModel, petId, sculptData)
-	end
-	return PetModelLibrary.packVoxel(PetFactory.buildCodeVoxel(petId), petId)
+	assert(sculptModel and sculptData, `No code look for pet {petId}`)
+	return PetModelLibrary.packSculpt(sculptModel, petId, sculptData)
 end
 
 local function createDisplayPart(name: string, size: Vector3, cframe: CFrame, color: Color3, parent: Instance): Part
@@ -237,6 +241,38 @@ function PetGalleryExporter.resetPet(petId: string): string
 	end
 	model.Parent = rarityFolder
 	return `{species.displayName} is back to its code look. Save the place to keep it.`
+end
+
+--[[
+	Upgrades every old voxel model in the gallery to a sculpt (see
+	PetModelLibrary.upgradeVoxel). Parts added in Studio stay in Base: move them into a
+	slot sub-model (Headgear, Wings, Tail, Back, Aura) if fusions should pass them on.
+]]
+function PetGalleryExporter.upgradeVoxels(): string
+	assertEditMode()
+	local gallery = workspace:FindFirstChild(PetModelLibrary.GALLERY_NAME)
+	assert(gallery, "There is no Pet Gallery yet: run generate() first.")
+	local lines = {}
+	for _, species in Pets.List do
+		local model = gallery:FindFirstChild(species.rarityId)
+		model = model and model:FindFirstChild(species.id)
+		if model and model:IsA("Model") and model:GetAttribute("PetModelKind") == "Voxel" then
+			local codeModel, codeData = SculptBuilder.buildCodeSculpt(species.id)
+			assert(codeModel and codeData, `No code look for pet {species.id}`)
+			local grouped, unmatched = PetModelLibrary.upgradeVoxel(model, codeModel, codeData)
+			codeModel:Destroy()
+			local line = `{species.id}: {grouped} parts in slots`
+			if #unmatched > 0 then
+				line ..= `, kept in Base (no code part): {table.concat(unmatched, ", ")}`
+			end
+			table.insert(lines, line)
+		end
+	end
+	if #lines == 0 then
+		return "No old voxel models left in the Pet Gallery."
+	end
+	local summary = `Upgraded {#lines} voxel models to sculpts. Save the place and publish the Pet Gallery package.`
+	return summary .. "\n" .. table.concat(lines, "\n")
 end
 
 return table.freeze(PetGalleryExporter)
