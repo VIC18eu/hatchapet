@@ -24,7 +24,14 @@ local Economy = require(Shared.Config.Economy)
 local Products = require(Shared.Config.Products)
 local Remotes = require(Shared.Remotes)
 
+local RemoteGuard = require(script.Parent.Parent.Network.RemoteGuard)
+local Validate = require(script.Parent.Parent.Network.Validate)
+
 local MAX_REMEMBERED_RECEIPTS = 50
+local MAX_PRODUCT_KEY_LENGTH = 64
+-- Purchase prompts are user-driven: a couple per second is plenty.
+local PROMPT_LIMIT = { maxPerSecond = 2, burst = 4 }
+local ANNOUNCED_PRODUCT_CATEGORIES = { "Bundle", "FusionSlot", "CrystalMine" }
 
 local MonetizationService = {}
 
@@ -140,7 +147,7 @@ local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
 	services.DataService.save(player)
 	services.StateService.markDirty(player)
 	services.StateService.notify(player, `Thanks for buying {product.displayName}!`, "success")
-	if product.category == "Bundle" or product.category == "FusionSlot" or product.category == "CrystalMine" then
+	if table.find(ANNOUNCED_PRODUCT_CATEGORIES, product.category) then
 		announcePurchase(player, product.displayName, product.icon)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -160,8 +167,18 @@ local function getBlockReason(player: Player, item, isOwnedOnce: boolean): strin
 	return nil
 end
 
+-- Purchase context sent with a prompt; only known, well-formed fields are kept.
+local function readPurchaseContext(context: unknown): { [string]: any }
+	local incubatorNumber = if type(context) == "table" then (context :: any).incubatorNumber else nil
+	return {
+		incubatorNumber = if Validate.isWholeNumber(incubatorNumber, 1, Economy.INCUBATOR_MAX_COUNT)
+			then incubatorNumber
+			else nil,
+	}
+end
+
 local function onPromptProduct(player: Player, productKey: unknown, context: unknown)
-	if type(productKey) ~= "string" then
+	if not Validate.isText(productKey, MAX_PRODUCT_KEY_LENGTH) then
 		return
 	end
 	local data = services.DataService.get(player)
@@ -193,28 +210,37 @@ local function onPromptProduct(player: Player, productKey: unknown, context: unk
 		return
 	end
 
-	local incubatorNumber = type(context) == "table" and (context :: any).incubatorNumber
-	pendingPurchaseContext[player] = {
-		incubatorNumber = if type(incubatorNumber) == "number" then incubatorNumber else nil,
-	}
+	pendingPurchaseContext[player] = readPurchaseContext(context)
 	MarketplaceService:PromptProductPurchase(player, product.id)
 end
 
-local function onGamePassPurchased(player: Player, gamePassId: number, wasPurchased: boolean)
-	if not wasPurchased then
-		return
-	end
+local function ownsGamePass(player: Player, gamePassId: number): boolean
+	local isOk, ownsPass = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, gamePassId)
+	return isOk and ownsPass == true
+end
+
+local function findGamePassById(gamePassId: number)
 	for _, gamePass in Products.GamePasses do
 		if gamePass.id == gamePassId then
-			ownedPasses[player] = ownedPasses[player] or {}
-			ownedPasses[player][gamePass.key] = true
-			player:SetAttribute("IsVIP", MonetizationService.hasPass(player, "VIP"))
-			MonetizationService.applyWalkSpeed(player)
-			services.StateService.markDirty(player)
-			services.StateService.notify(player, `{gamePass.displayName} unlocked!`, "success")
-			announcePurchase(player, gamePass.displayName, gamePass.icon)
+			return gamePass
 		end
 	end
+	return nil
+end
+
+local function onGamePassPurchased(player: Player, gamePassId: number, wasPurchased: boolean)
+	local gamePass = if wasPurchased then findGamePassById(gamePassId) else nil
+	-- Ownership is confirmed with Roblox before any perk is given.
+	if not gamePass or not ownsGamePass(player, gamePassId) or not player.Parent then
+		return
+	end
+	ownedPasses[player] = ownedPasses[player] or {}
+	ownedPasses[player][gamePass.key] = true
+	player:SetAttribute("IsVIP", MonetizationService.hasPass(player, "VIP"))
+	MonetizationService.applyWalkSpeed(player)
+	services.StateService.markDirty(player)
+	services.StateService.notify(player, `{gamePass.displayName} unlocked!`, "success")
+	announcePurchase(player, gamePass.displayName, gamePass.icon)
 end
 
 --[[
@@ -231,7 +257,7 @@ function MonetizationService.init(registry)
 	services = registry
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(onGamePassPurchased)
-	Remotes.getEvent("PromptProduct").OnServerEvent:Connect(onPromptProduct)
+	RemoteGuard.onEvent("PromptProduct", onPromptProduct, PROMPT_LIMIT)
 
 	services.StateService.registerProvider("ownedPasses", function(player)
 		return ownedPasses[player] or {}
@@ -250,8 +276,7 @@ function MonetizationService.loadPlayer(player: Player)
 	local owned = {}
 	for _, gamePass in Products.GamePasses do
 		if gamePass.id ~= 0 then
-			local isOk, ownsPass = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, gamePass.id)
-			owned[gamePass.key] = isOk and ownsPass == true
+			owned[gamePass.key] = ownsGamePass(player, gamePass.id)
 		end
 	end
 	ownedPasses[player] = owned
