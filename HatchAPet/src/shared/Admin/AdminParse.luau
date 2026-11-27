@@ -66,6 +66,11 @@ local DURATION_UNITS = {
 	w = 604800,
 }
 
+-- Longest text a text param keeps when it sets no maxLength of its own.
+local DEFAULT_TEXT_LENGTH = 200
+-- Roblox usernames are at most 20 characters; anything much longer is not a user.
+local MAX_USER_TEXT_LENGTH = 40
+
 local PERMANENT_WORDS = { perm = true, permanent = true, forever = true, inf = true }
 local TRUE_WORDS = { ["true"] = true, on = true, yes = true, ["1"] = true }
 local FALSE_WORDS = { ["false"] = true, off = true, no = true, ["0"] = true }
@@ -194,95 +199,133 @@ local function checkRange(param: Param, value: number): (number?, string?)
 	return value, nil
 end
 
+-- Parsers per param type: (param, raw) -> value, or nil + error message. `raw` is never nil or "".
+type Parser = (Param, any) -> (any, string?)
+
+local function parseNumberParam(param: Param, raw: any): (any, string?)
+	local value = if type(raw) == "number" then raw elseif type(raw) == "string" then AdminParse.parseAmount(raw) else nil
+	if not value then
+		return nil, `{param.label} must be a number (e.g. 250, 1.5M, 2e9)`
+	end
+	return checkRange(param, value)
+end
+
+local function parseTextParam(param: Param, raw: any): (any, string?)
+	if type(raw) ~= "string" then
+		return nil, `{param.label} must be text`
+	end
+	return string.sub(raw, 1, param.maxLength or DEFAULT_TEXT_LENGTH), nil
+end
+
+local function parseDurationParam(param: Param, raw: any): (any, string?)
+	local value = if type(raw) == "number" then raw elseif type(raw) == "string" then AdminParse.parseDuration(raw) else nil
+	if not value then
+		return nil, `{param.label}: use 30s, 10m, 2h, 7d or perm`
+	end
+	return value, nil
+end
+
+local function parseBooleanParam(param: Param, raw: any): (any, string?)
+	if type(raw) == "boolean" then
+		return raw, nil
+	end
+	local value = if type(raw) == "string" then AdminParse.parseBoolean(raw) else nil
+	if value == nil then
+		return nil, `{param.label} must be on or off`
+	end
+	return value, nil
+end
+
+-- Modifier ids from the panel ({ Shiny = true } or { "Shiny" }) or from chat ("shiny,gold" / "none").
+local function readModifierIds(raw: any): { string }
+	local ids: { string } = {}
+	if type(raw) == "table" then
+		for key, value in raw do
+			if type(key) == "string" and value == true then
+				table.insert(ids, key)
+			elseif type(value) == "string" then
+				table.insert(ids, value)
+			end
+		end
+	elseif type(raw) == "string" and string.lower(raw) ~= "none" then
+		for word in string.gmatch(raw, "[^,%s]+") do
+			table.insert(ids, word)
+		end
+	end
+	return ids
+end
+
+local function parseModifiersParam(_param: Param, raw: any): (any, string?)
+	local options = AdminParse.getOptions("modifiers")
+	local chosen = {}
+	for _, id in readModifierIds(raw) do
+		local matched = matchOption(options, id)
+		if not matched then
+			return nil, `Unknown modifier "{id}"`
+		end
+		chosen[matched] = true
+	end
+	return chosen, nil
+end
+
+-- A UserId (number) or a username to look up later (text).
+local function parseUserParam(param: Param, raw: any): (any, string?)
+	if type(raw) == "number" then
+		return math.floor(raw), nil
+	end
+	if type(raw) ~= "string" or #raw > MAX_USER_TEXT_LENGTH then
+		return nil, `{param.label} must be a username or UserId`
+	end
+	return tonumber(raw) or raw, nil
+end
+
+-- Pet, rarity, event, pass, role: one of the options of that list.
+local function parseListParam(param: Param, raw: any): (any, string?)
+	if type(raw) ~= "string" then
+		return nil, `{param.label} must be text`
+	end
+	local matched = matchOption(AdminParse.getOptions(param.type), raw)
+	if not matched then
+		return nil, `Unknown {string.lower(param.label)} "{raw}"`
+	end
+	return matched, nil
+end
+
+local PARSERS: { [string]: Parser } = {
+	number = parseNumberParam,
+	amount = parseNumberParam,
+	text = parseTextParam,
+	duration = parseDurationParam,
+	boolean = parseBooleanParam,
+	modifiers = parseModifiersParam,
+	user = parseUserParam,
+}
+
+-- The value used when the param was left empty, or nil + error when it is required.
+local function getEmptyValue(param: Param): (any, string?)
+	if param.default ~= nil then
+		-- Copy table defaults so two results never share (and mutate) one table.
+		return if type(param.default) == "table" then table.clone(param.default) else param.default, nil
+	end
+	if param.isOptional then
+		return nil, nil
+	end
+	return nil, `Missing {param.label}`
+end
+
 --[[
 	Converts one raw value (string from chat, or an already-typed value from the
 	panel) to the param's type. Returns value, or nil + error message.
 ]]
 function AdminParse.parseValue(param: Param, raw: any): (any, string?)
-	local paramType = param.type
 	if raw == nil or raw == "" then
-		if param.default ~= nil then
-			-- Copy table defaults so two results never share (and mutate) one table.
-			return if type(param.default) == "table" then table.clone(param.default) else param.default, nil
-		end
-		if param.isOptional then
-			return nil, nil
-		end
-		return nil, `Missing {param.label}`
+		return getEmptyValue(param)
 	end
-
-	if paramType == "number" or paramType == "amount" then
-		local value = if type(raw) == "number" then raw elseif type(raw) == "string" then AdminParse.parseAmount(raw) else nil
-		if not value then
-			return nil, `{param.label} must be a number (e.g. 250, 1.5M, 2e9)`
-		end
-		return checkRange(param, value)
-	elseif paramType == "text" then
-		if type(raw) ~= "string" then
-			return nil, `{param.label} must be text`
-		end
-		local maxLength = param.maxLength or 200
-		local text = string.sub(raw, 1, maxLength)
-		return text, nil
-	elseif paramType == "duration" then
-		local value = if type(raw) == "number" then raw elseif type(raw) == "string" then AdminParse.parseDuration(raw) else nil
-		if not value then
-			return nil, `{param.label}: use 30s, 10m, 2h, 7d or perm`
-		end
-		return value, nil
-	elseif paramType == "boolean" then
-		if type(raw) == "boolean" then
-			return raw, nil
-		end
-		local value = if type(raw) == "string" then AdminParse.parseBoolean(raw) else nil
-		if value == nil then
-			return nil, `{param.label} must be on or off`
-		end
-		return value, nil
-	elseif paramType == "modifiers" then
-		local chosen = {}
-		local ids: { string } = {}
-		if type(raw) == "table" then
-			for key, value in raw do
-				if type(key) == "string" and value == true then
-					table.insert(ids, key)
-				elseif type(value) == "string" then
-					table.insert(ids, value)
-				end
-			end
-		elseif type(raw) == "string" and string.lower(raw) ~= "none" then
-			for word in string.gmatch(raw, "[^,%s]+") do
-				table.insert(ids, word)
-			end
-		end
-		local options = AdminParse.getOptions("modifiers")
-		for _, id in ids do
-			local matched = matchOption(options, id)
-			if not matched then
-				return nil, `Unknown modifier "{id}"`
-			end
-			chosen[matched] = true
-		end
-		return chosen, nil
-	elseif paramType == "user" then
-		if type(raw) == "number" then
-			return math.floor(raw), nil
-		end
-		if type(raw) ~= "string" or #raw > 40 then
-			return nil, `{param.label} must be a username or UserId`
-		end
-		return tonumber(raw) or raw, nil
-	elseif AdminParse.isListType(paramType) then
-		if type(raw) ~= "string" then
-			return nil, `{param.label} must be text`
-		end
-		local matched = matchOption(AdminParse.getOptions(paramType), raw)
-		if not matched then
-			return nil, `Unknown {string.lower(param.label)} "{raw}"`
-		end
-		return matched, nil
+	local parser = PARSERS[param.type] or (if AdminParse.isListType(param.type) then parseListParam else nil)
+	if not parser then
+		return nil, `Unsupported parameter type {param.type}`
 	end
-	return nil, `Unsupported parameter type {paramType}`
+	return parser(param, raw)
 end
 
 -- Validates a { [key] = raw } map against `params`. Returns typed args or an error.
