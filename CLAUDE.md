@@ -192,6 +192,15 @@ touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
     `SpinOfferCards`, `SpinSettings` (overlay + group unlock), `SkipConfirm`, `SpinSession`.
   - `UI/Fusion/`: `SlotBar`, `PickView`, `FusingView`, `LockedView`, `FusionCards`,
     `FusionText`, `FusionSession` (selected slot/pets, two-tap confirmations, `invoke`).
+  - `UI/HudParts/`: `HudMenu` (menu per world + badges), `HudWallet` (money, income,
+    crystals), `HudSideColumn` (event timer + tooltip, gift, music, fusion timer), `HudSession`.
+  - `UI/Trade/`: `TradePlayersList`, `TradeRequests`, `TradeWindow`, `TradeInventory`,
+    `TradeComplete`, `TradeSession` (current trade view, two-tap cancel, `invoke`).
+  - `UI/TutorialParts/`: `TutorialSteps` (step from state), `TutorialCard` (card + pointer),
+    `TutorialRecap`, `WorldGuide` (trail, arrow, highlight).
+- `Controllers/TraitEffects/`: `AbilityEffects`, `MutationEffects`, `HubEventEffects`
+  (meteors, piñatas), `EffectParts` (parts, popups, bursts, lookups), `EffectColors`;
+  `TraitEffectsController` only routes each effect `kind` to its handler.
 
 ## Key data shapes
 
@@ -341,6 +350,9 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Script Sync: never turn an existing `X.luau` into a folder `X/init.luau` (it stops new
   scripts syncing until the root is relinked). Split a module by keeping `X.luau` as the
   entry point with its parts in a sibling folder (`UI/ShopPanel.luau` + `UI/Shop/`).
+  The folder must not have the module's name (`UI/Hud.luau` + `UI/Hud/` breaks sync of
+  the whole root, even edits): use `UI/HudParts/`. Required modules stay cached between
+  MCP runs in one play session, so restart Play before re-running a test.
 
 ## Conventions
 - Professional, readable Luau: typed where useful, `local` helpers, descriptive names,
