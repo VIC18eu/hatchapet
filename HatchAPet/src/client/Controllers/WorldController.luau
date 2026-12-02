@@ -438,6 +438,11 @@ local function registerPlot(plot: Instance)
 			registerPet(pet)
 		end
 		petsFolder.ChildAdded:Connect(registerPet)
+		-- Pets that stream out are removed without being destroyed; they register again
+		-- (complete, at their server position) when they stream back in.
+		petsFolder.ChildRemoved:Connect(function(pet)
+			wanderStates[pet] = nil
+		end)
 	end
 	task.spawn(registerPlotMachines, plot)
 end

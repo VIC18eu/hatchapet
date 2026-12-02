@@ -130,6 +130,10 @@ local function spawnPetModel(player: Player, pet)
 		return
 	end
 	local model = PetFactory.buildPet(pet)
+	-- Clients move pen pets around (WorldController). A non-atomic model streams part by
+	-- part, and a part that streams back in lands at its server position, away from the
+	-- rest of the pet. Atomic streams the whole pet at once, so it always stays in one piece.
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model:SetAttribute("Uid", pet.uid)
 	model:PivotTo(getRandomPenCFrame(plot))
 	addPetBillboard(model, pet)
