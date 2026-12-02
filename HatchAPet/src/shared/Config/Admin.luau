@@ -30,9 +30,10 @@ local Admin = {
 		[2002874871] = "Owner", -- tugadasvinhas_pt
 	} :: { [number]: RoleName },
 
-	-- Set `id` to your group's id to give roles by group rank (rank number -> role).
+	-- Roles by rank in the Hatch a Pet community: each entry is the minimum rank
+	-- number for that role (set those rank numbers on the community's Roles page).
 	GROUP = {
-		id = 0,
+		id = 1011960836,
 		ranks = {
 			[255] = "Owner",
 			[250] = "Admin",
