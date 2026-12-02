@@ -36,8 +36,8 @@ return table.freeze({
 	MAX_OFFERS = MAX_OFFERS,
 	CONFIRM_SKIP_MIN_RARITY_ORDER = CONFIRM_SKIP_MIN_RARITY_ORDER,
 
-	-- Roblox group that unlocks auto spin. Set it once the group exists.
-	GROUP_ID = 0,
+	-- Roblox community (group) that unlocks auto spin: the Hatch a Pet community.
+	GROUP_ID = 1011960836,
 	-- Pause between an auto skip and the next spin, so the player can follow it.
 	AUTO_SPIN_PAUSE_SECONDS = 0.35,
 
