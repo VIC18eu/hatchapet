@@ -27,6 +27,7 @@ local MAIN_WORLD_MODULES = {
 	UI.IndexPanel,
 	UI.ShopPanel,
 	UI.FusionPanel,
+	UI.PotionPanel,
 	UI.SpeedUpDialog,
 	UI.RewardsPanels,
 	UI.Tutorial,

@@ -6,6 +6,9 @@
 	drops live while the dialog is open) or the Robux Instant Hatch. Without enough
 	crystals the crystal button leads to the packs that cover the difference. The note
 	also reminds the player of the free options (wait, or a visitor's help).
+
+	Below them, the potion button opens the player's mutation potions for this DNA
+	(PotionPanel) and lists the potions already on it.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,14 +17,17 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Crystals = require(Shared.Config.Crystals)
 local Economy = require(Shared.Config.Economy)
+local Modifiers = require(Shared.Config.Modifiers)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
+local Potions = require(Shared.Config.Potions)
 local Remotes = require(Shared.Remotes)
 
 local Components = require(script.Parent.Components)
 local Notifications = require(script.Parent.Notifications)
 local PanelWidgets = require(script.Parent.PanelWidgets)
+local PotionPanel = require(script.Parent.PotionPanel)
 local ShopPanel = require(script.Parent.ShopPanel)
 local StateController = require(script.Parent.Parent.Controllers.StateController)
 local Theme = require(script.Parent.Theme)
@@ -45,6 +51,7 @@ local progressFill: Frame
 local crystalButton: TextButton
 local balanceLabel: TextLabel
 local robuxButton: TextButton
+local potionButton: TextButton
 local confirmUntil = 0
 local isBusy = false
 
@@ -66,6 +73,19 @@ local function renderPet(slot)
 	Components.petViewport(viewportHolder, slot.petId)
 	local rarity = PetMath.getRarityOf(slot.petId)
 	titleLabel.Text = `<font color="#{rarity.color:ToHex()}">{Pets.get(slot.petId).displayName}</font> DNA`
+end
+
+-- "🧪 Gold (Big), Shiny (Small)" for the potions already on the DNA, in Modifiers order.
+local function describeUsedPotions(slot): string?
+	local parts = {}
+	for _, modifier in Modifiers.List do
+		local tier = slot.potions and slot.potions[modifier.id]
+		local tierConfig = tier and Potions.getTier(tier)
+		if tierConfig then
+			table.insert(parts, `{modifier.displayName} ({tierConfig.displayName})`)
+		end
+	end
+	return if #parts > 0 then table.concat(parts, ", ") else nil
 end
 
 local function refresh()
@@ -97,6 +117,8 @@ local function refresh()
 	end
 	balanceLabel.Text = `You have {Crystals.format(balance)}`
 	Components.setButtonText(robuxButton, `⚡ FINISH  {ShopPanel.getRobuxPriceText(SKIP_PRODUCT_KEY)}`)
+	local usedPotions = describeUsedPotions(slot)
+	Components.setButtonText(potionButton, if usedPotions then `🧪 POTIONS: {usedPotions}` else "🧪 USE A MUTATION POTION")
 end
 
 local function onCrystalClicked()
@@ -145,7 +167,7 @@ function SpeedUpDialog.openIncubator(number: number)
 end
 
 function SpeedUpDialog.start()
-	local window = UIManager.createWindow({ name = PANEL_NAME, title = "SPEED UP", icon = "⚡", color = Theme.ORANGE, size = Vector2.new(620, 360) })
+	local window = UIManager.createWindow({ name = PANEL_NAME, title = "SPEED UP", icon = "⚡", color = Theme.ORANGE, size = Vector2.new(620, 440) })
 	local content = window.content
 
 	viewportHolder = Components.create("Frame", {
@@ -185,6 +207,18 @@ function SpeedUpDialog.start()
 		onClick = onRobuxClicked,
 	})
 	Components.label({ Text = "Instant Hatch", Size = UDim2.new(0.5, -8, 0, 24), Position = UDim2.new(0.5, 8, 0, 246), TextColor3 = Theme.TEXT_DARK, Parent = content })
+	potionButton = Components.button({
+		text = "",
+		color = Color3.fromRGB(150, 70, 230),
+		size = UDim2.new(1, 0, 0, 56),
+		position = UDim2.fromOffset(0, 284),
+		parent = content,
+		onClick = function()
+			if incubatorNumber then
+				PotionPanel.openForIncubator(incubatorNumber)
+			end
+		end,
+	})
 
 	Remotes.getEvent("OpenSpeedUp").OnClientEvent:Connect(function(kind, target)
 		if kind == "Incubator" and type(target) == "number" then
