@@ -4,14 +4,15 @@
 
 	When the place already has a saved workspace.World (see MapExporter), that map is
 	used as-is so it can be edited in Studio; only the lighting is still set from code,
-	and the Fusion Machine and Trade Plaza portal are added to the hub if that saved map
-	predates them.
+	and the Fusion Machine, Trade Plaza portal and Potion Stall are added to the hub if
+	that saved map predates them.
 ]]
 
 local Lighting = game:GetService("Lighting")
 
 local FusionMachineBuilder = require(script.Parent.FusionMachineBuilder)
 local PlotLayout = require(script.Parent.PlotLayout)
+local PotionStallBuilder = require(script.Parent.PotionStallBuilder)
 local TravelPortalBuilder = require(script.Parent.TravelPortalBuilder)
 local WorldParts = require(script.Parent.WorldParts)
 
@@ -25,6 +26,14 @@ local HUB_SPAWN_POSITION = Vector3.new(0, 0.6, -30)
 local TRADE_PORTAL_ANGLE = math.rad(150)
 local TRADE_PORTAL_DISTANCE = 43
 local TRADE_PORTAL_NAME = "TradePortal"
+-- The Potion Stall faces the Fusion Machine, on the other side of the spawn from the portal.
+local POTION_STALL_ANGLE = math.rad(220)
+local POTION_STALL_DISTANCE = 31
+
+local function getPotionStallOrigin(): CFrame
+	local position = Vector3.new(math.sin(POTION_STALL_ANGLE), 0, math.cos(POTION_STALL_ANGLE)) * POTION_STALL_DISTANCE + Vector3.new(0, 0.5, 0)
+	return CFrame.lookAt(position, Vector3.new(0, 0.5, 0))
+end
 
 local function getTradePortalOrigin(): CFrame
 	local position = Vector3.new(math.sin(TRADE_PORTAL_ANGLE), 0, math.cos(TRADE_PORTAL_ANGLE)) * TRADE_PORTAL_DISTANCE + Vector3.new(0, 0.5, 0)
@@ -179,6 +188,7 @@ local function buildHub(parent: Instance): Model
 
 	FusionMachineBuilder.build(hub, FUSION_MACHINE_ORIGIN)
 	buildTradePortal(hub)
+	PotionStallBuilder.build(hub, getPotionStallOrigin())
 	return hub
 end
 
@@ -193,6 +203,9 @@ local function ensureHubAdditions(world: Instance)
 	end
 	if not hub:FindFirstChild(TRADE_PORTAL_NAME, true) then
 		buildTradePortal(hub)
+	end
+	if not hub:FindFirstChild(PotionStallBuilder.MODEL_NAME, true) then
+		PotionStallBuilder.build(hub, getPotionStallOrigin())
 	end
 	if hub:FindFirstChild(FusionMachineBuilder.MODEL_NAME, true) then
 		return
