@@ -1,6 +1,7 @@
 --[[
 	Builds the Potion Stall in the hub: a market stall with a striped awning, shelves of
-	mutation potions, a bubbling cauldron and the alchemist NPC behind the counter.
+	mutation potions, a bubbling cauldron and the alchemist behind the counter (a Roblox
+	character, see PotionStallNpc).
 
 	The client opens the potion shop from its prompt (PROMPT_NAME, see PotionPanel);
 	purchases go through PotionService.
@@ -12,6 +13,7 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Modifiers = require(Shared.Config.Modifiers)
 local Potions = require(Shared.Config.Potions)
+local PotionStallNpc = require(script.Parent.PotionStallNpc)
 local WorldParts = require(script.Parent.WorldParts)
 
 local WOOD = Color3.fromRGB(150, 95, 55)
@@ -19,11 +21,6 @@ local WOOD_LIGHT = Color3.fromRGB(205, 145, 90)
 local WOOD_DARK = Color3.fromRGB(110, 68, 40)
 local PURPLE = Color3.fromRGB(150, 70, 230)
 local AWNING_LIGHT = Color3.fromRGB(255, 245, 255)
-local ROBE = Color3.fromRGB(110, 60, 200)
-local ROBE_TRIM = Color3.fromRGB(255, 210, 60)
-local SKIN = Color3.fromRGB(255, 205, 160)
-local HAIR = Color3.fromRGB(255, 120, 200)
-local NAVY = Color3.fromRGB(27, 27, 58)
 local CAULDRON = Color3.fromRGB(45, 45, 60)
 local BREW = Color3.fromRGB(120, 255, 90)
 
@@ -34,8 +31,11 @@ local COUNTER_TOP = FLOOR_HEIGHT + 3.4
 local POST_FRONT_Z = -3.4
 local POST_BACK_Z = 5
 local SHELF_Z = 4.5
-local AWNING_FRONT_Y = 10
-local AWNING_BACK_Y = 11.2
+-- The alchemist stands here, between the counter and the shelves.
+local NPC_Z = 1.4
+-- High enough for the alchemist's witch hat to fit under the awning.
+local AWNING_FRONT_Y = 11
+local AWNING_BACK_Y = 12.2
 local AWNING_STRIPES = 7
 local AWNING_OVERLAP = 0.4
 -- The stall sign floats this high above the awning, clear of the alchemist's name tag.
@@ -121,9 +121,10 @@ local function buildShelves(model: Model, origin: CFrame)
 		local x = (column - (perShelf + 1) / 2) * 2.4
 		buildBottle(model, origin, Vector3.new(x, shelfHeights[shelfIndex] + 0.15, SHELF_Z + 0.5), modifier.color, 1)
 	end
+	-- Small, Big and Mega bottles on the counter, beside the alchemist (not in front of her).
 	for index, scale in { 0.8, 1.1, 1.4 } do
 		local modifier = Modifiers.List[index]
-		buildBottle(model, origin, Vector3.new(-4.5 + index * 1.6, COUNTER_TOP + 0.4, COUNTER_Z), modifier.color, scale)
+		buildBottle(model, origin, Vector3.new(-6.6 + index * 1.2, COUNTER_TOP + 0.4, COUNTER_Z), modifier.color, scale)
 	end
 end
 
@@ -160,51 +161,6 @@ local function buildCauldron(model: Model, origin: CFrame)
 	light.Parent = brew
 end
 
--- The alchemist: a chunky blocky NPC behind the counter, facing the customers (-Z).
-local function buildNpc(model: Model, origin: CFrame)
-	local npc = WorldParts.model("Alchemist", model)
-	local base = CFrame.new(0, FLOOR_HEIGHT, 1.4)
-	local function npcPart(name: string, size: Vector3, offset: Vector3, color: Color3, extra: { [string]: any }?): Part
-		local options = { canCollide = false }
-		for key, value in extra or {} do
-			options[key] = value
-		end
-		return piece(npc, origin, name, size, base * CFrame.new(offset), color, options)
-	end
-
-	npcPart("Robe", Vector3.new(2.8, 3.4, 1.6), Vector3.new(0, 1.7, 0), ROBE)
-	npcPart("Torso", Vector3.new(2.4, 2, 1.4), Vector3.new(0, 4.4, 0), ROBE)
-	npcPart("Belt", Vector3.new(2.5, 0.4, 1.5), Vector3.new(0, 3.5, 0), ROBE_TRIM)
-	for _, side in { -1, 1 } do
-		npcPart("Arm", Vector3.new(0.8, 2.2, 0.8), Vector3.new(side * 1.6, 4.3, -0.2), ROBE)
-		npcPart("Hand", Vector3.new(0.7, 0.7, 0.7), Vector3.new(side * 1.6, 3.05, -0.2), SKIN)
-	end
-	local head = npcPart("Head", Vector3.new(2, 2, 2), Vector3.new(0, 6.4, 0), SKIN)
-	npcPart("Hair", Vector3.new(2.2, 1.4, 1), Vector3.new(0, 6.6, 0.6), HAIR)
-	for _, side in { -1, 1 } do
-		npcPart("Eye", Vector3.new(0.35, 0.5, 0.1), Vector3.new(side * 0.45, 6.6, -1.02), NAVY)
-		npcPart("Cheek", Vector3.new(0.4, 0.2, 0.1), Vector3.new(side * 0.75, 6.1, -1.02), Color3.fromRGB(255, 140, 160))
-	end
-	npcPart("Smile", Vector3.new(0.6, 0.15, 0.1), Vector3.new(0, 5.85, -1.02), NAVY)
-
-	-- Witch hat: a brim and a stepped cone, each step resting on the one below.
-	npcPart("HatBrim", Vector3.new(3.2, 0.3, 3.2), Vector3.new(0, 7.55, 0), ROBE)
-	npcPart("HatBand", Vector3.new(2.1, 0.4, 2.1), Vector3.new(0, 7.9, 0), ROBE_TRIM)
-	npcPart("HatCone", Vector3.new(1.9, 1, 1.9), Vector3.new(0, 8.6, 0), ROBE)
-	npcPart("HatCone", Vector3.new(1.3, 0.9, 1.3), Vector3.new(0.15, 9.55, 0.1), ROBE)
-	npcPart("HatTip", Vector3.new(0.7, 0.8, 0.7), Vector3.new(0.35, 10.4, 0.25), ROBE)
-	npcPart("HatStar", Vector3.new(0.5, 0.5, 0.2), Vector3.new(0, 8.6, -0.98), ROBE_TRIM, { material = Enum.Material.Neon })
-
-	WorldParts.billboardLabel(head, {
-		name = "NameTag",
-		text = Potions.NPC_NAME,
-		size = UDim2.fromScale(8, 1.2),
-		offset = Vector3.new(0, 5.4, 0),
-		textColor = Color3.fromRGB(230, 200, 255),
-		maxDistance = 60,
-	})
-end
-
 local function buildSignAndPrompt(model: Model, origin: CFrame)
 	local signAnchor = piece(model, origin, "SignAnchor", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, AWNING_BACK_Y + SIGN_HEIGHT, 0), PURPLE, {
 		transparency = 1,
@@ -226,6 +182,15 @@ local function buildSignAndPrompt(model: Model, origin: CFrame)
 		offset = Vector3.new(0, -2.4, 0),
 		maxDistance = 120,
 	})
+	-- The alchemist's name lives on the sign: under the awning a name tag would be hidden.
+	WorldParts.billboardLabel(signAnchor, {
+		name = "NpcName",
+		text = `with {Potions.NPC_NAME}`,
+		size = UDim2.fromScale(10, 1.2),
+		offset = Vector3.new(0, -4.1, 0),
+		textColor = Color3.fromRGB(230, 200, 255),
+		maxDistance = 80,
+	})
 
 	local promptAnchor = piece(model, origin, "PromptAnchor", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 3, COUNTER_Z - 1.8), PURPLE, {
 		transparency = 1,
@@ -246,11 +211,12 @@ function PotionStallBuilder.build(parent: Instance, origin: CFrame): Model
 	buildAwning(model, origin)
 	buildShelves(model, origin)
 	buildCauldron(model, origin)
-	buildNpc(model, origin)
 	buildSignAndPrompt(model, origin)
 	model.PrimaryPart = model:FindFirstChild("Floor") :: BasePart
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.Parent = parent
+	-- The alchemist rig is created from a HumanoidDescription, which yields.
+	task.spawn(PotionStallNpc.build, model, origin * CFrame.new(0, FLOOR_HEIGHT, NPC_Z))
 	return model
 end
 
