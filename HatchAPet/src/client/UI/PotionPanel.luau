@@ -109,7 +109,8 @@ end
 local function getButtonLook(modifier, tier: number): (string, Color3)
 	local tierConfig = Potions.TIERS[tier]
 	local chanceText = Odds.formatPercent(getChanceWithPotion(modifier, tier))
-	local title = `{string.upper(tierConfig.displayName)} x{tierConfig.chanceMultiplier}  ({chanceText})`
+	-- Three short lines (tier, chance, price/action) so every button scales its text alike.
+	local title = `{string.upper(tierConfig.displayName)} x{tierConfig.chanceMultiplier}\n{chanceText} chance`
 
 	if mode == "Use" then
 		local slot = getIncubatingSlot()
