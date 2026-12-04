@@ -183,12 +183,24 @@ function PetMath.rollWithinTier(tier: { min: number, max: number }, random: Rand
 	return math.floor(weight * 100 + 0.5) / 100
 end
 
--- `activeEventId` unlocks weather mutations (Config/Modifiers eventId) during their event.
-function PetMath.rollModifiers(random: Random, chanceMultiplier: number, activeEventId: string?): { [string]: boolean }
+--[[
+	Chance of `modifier` on one hatch. `activeEventId` unlocks weather mutations
+	(Config/Modifiers eventId) during their event; a potion on the DNA
+	(`potionMultipliers[modifierId]`, Config/Potions) multiplies its chance and unlocks
+	it even without its event.
+]]
+function PetMath.getHatchModifierChance(modifier, chanceMultiplier: number, activeEventId: string?, potionMultipliers: { [string]: number }?): number
+	local potionMultiplier = potionMultipliers and potionMultipliers[modifier.id]
+	if not potionMultiplier and not Modifiers.isAvailable(modifier, activeEventId) then
+		return 0
+	end
+	return math.min(1, Modifiers.getChance(modifier, activeEventId) * chanceMultiplier * (potionMultiplier or 1))
+end
+
+function PetMath.rollModifiers(random: Random, chanceMultiplier: number, activeEventId: string?, potionMultipliers: { [string]: number }?): { [string]: boolean }
 	local rolled = {}
 	for _, modifier in Modifiers.List do
-		local chance = math.min(1, Modifiers.getChance(modifier, activeEventId) * chanceMultiplier)
-		if Modifiers.isAvailable(modifier, activeEventId) and random:NextNumber() < chance then
+		if random:NextNumber() < PetMath.getHatchModifierChance(modifier, chanceMultiplier, activeEventId, potionMultipliers) then
 			rolled[modifier.id] = true
 		end
 	end
