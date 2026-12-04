@@ -38,6 +38,8 @@ local AWNING_FRONT_Y = 10
 local AWNING_BACK_Y = 11.2
 local AWNING_STRIPES = 7
 local AWNING_OVERLAP = 0.4
+-- The stall sign floats this high above the awning, clear of the alchemist's name tag.
+local SIGN_HEIGHT = 6.5
 
 local PotionStallBuilder = {
 	MODEL_NAME = "PotionStall",
@@ -204,7 +206,7 @@ local function buildNpc(model: Model, origin: CFrame)
 end
 
 local function buildSignAndPrompt(model: Model, origin: CFrame)
-	local signAnchor = piece(model, origin, "SignAnchor", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, AWNING_BACK_Y + 3.5, 0), PURPLE, {
+	local signAnchor = piece(model, origin, "SignAnchor", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, AWNING_BACK_Y + SIGN_HEIGHT, 0), PURPLE, {
 		transparency = 1,
 		canCollide = false,
 		canQuery = false,
