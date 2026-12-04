@@ -48,7 +48,7 @@ Design doc: `GDD.md` (Portuguese). Player-facing text is **English**; talk to th
   (pet abilities), `Rarities` (10 tiers Common..GOD, each with its colour; the top three
   also a `gradient`; rules use `Rarities.getOrder`), `Modifiers`, `Economy`
   (prices/curves/caps), `Products` (Robux), `Rewards` (quests, achievements, codes),
-  `Crystals` (premium currency), `Events`, `Audio`, `Admin`, `Fusion`, `Spin` (DNA
+  `Crystals` (premium currency), `Potions` (mutation potions), `Events`, `Audio`, `Admin`, `Fusion`, `Spin` (DNA
   machine: skip protection, auto spin group id, default spin settings).
 - `PetMath` — income, weight/modifier rolls, DNA price. Pure, used by server and UI.
 - `PetInfo` — display helpers that work for **any pet record** (species or fusion):
@@ -122,7 +122,7 @@ touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
   `PlotService` (plots, owner, spawn), `AdminService`, `FusionService`, `TraitService`,
   `MeteorService`, `SellService`
   (zoo only: pets/DNA sell for `Economy.SELL_RATE` of `PetMath.getPetValue` / DNA price),
-  `CrystalService` (see Crystals below), `FriendService` (zoo only: +`Economy.FRIEND_INCOME_BONUS`
+  `CrystalService` (see Crystals below), `PotionService` (see Mutation potions), `FriendService` (zoo only: +`Economy.FRIEND_INCOME_BONUS`
   pen income while a Roblox friend is in the server; attribute `FriendsInServer`, shown on
   the HUD income line).
 - Incubator help: visitors use `HelpPrompt` on another plot's incubating DNA to cut
@@ -156,7 +156,7 @@ touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
   MeteorShower: `MeteorService` drops meteors on the hub floor that anyone mines
   (prompt `MeteorPrompt`, tuning `Events.METEORS`).
 - `World/` — geometry built in code (`WorldParts` helpers, `PlotBuilder`, `PlotLayout`,
-  `WorldBuilder` hub, `FusionMachineBuilder`, `MapExporter` for saving the map in Edit mode).
+  `WorldBuilder` hub, `FusionMachineBuilder`, `PotionStallBuilder`, `MapExporter` for saving the map in Edit mode).
 - `Admin/` — admin actions/commands; catalog in `shared/Admin/AdminCatalog.luau`.
   `AdminActions` is the registry; handlers live per panel category in `Admin/Actions/`
   (`Moderation`, `Character`, `Economy`, `Pets`, `Progress`, `Account`, `Server`, shared
@@ -179,7 +179,7 @@ touching data. Never bind `OnServerInvoke` / `OnServerEvent` directly.
   hide touch controls while open.
 - `UI/Components`, `UI/PanelWidgets`, `UI/Theme` — UI building blocks (chunky style, navy
   outlines, `adaptiveScale` for mobile). Panels: Hud, SpinPanel, InventoryPanel, IndexPanel,
-  ShopPanel, RewardsPanels, FusionPanel, SpeedUpDialog, HatchReveal, Notifications,
+  ShopPanel, RewardsPanels, FusionPanel, PotionPanel, SpeedUpDialog, HatchReveal, Notifications,
   Tutorial, AdminPanel. `ShopPanel.openTab(key)` / `openCrystals(missing)` open the shop
   from anywhere (e.g. "not enough crystals"). The shop's parts live in `UI/Shop/`
   (`ShopTabs`, `RobuxOffers`, `CrystalOffers`, `OfferCards`, `ShopValues`, `ShopSession`).
@@ -297,6 +297,22 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
   luck boosts bought with crystals obey the same PolicyService rules as Robux crates.
 - Tuning: `Config/Crystals.luau`; Robux products in `Config/Products.luau` (`id = 0`
   shows "SOON" until the product exists).
+
+## Mutation potions (money sink, zoo only)
+- Sold for money at the **Potion Stall** in the hub (`PotionStallBuilder`, alchemist NPC,
+  prompt `PotionShopPrompt` opens the client `PotionPanel` in "Shop" mode; added at runtime
+  to saved maps that lack it). Price = minutes of the buyer's income
+  (`Potions.getPrice`: `BASE_MINUTES` per mutation x tier `priceFactor`, floor `MIN_PRICE`).
+- One potion per modifier (weather ones included) in 3 tiers (`Config/Potions` `TIERS`,
+  chance x3 / x6 / x12). Owned: `data.potions["<modifierId>:<tier>"] = count`.
+- Used on an **incubating DNA** from its speed-up dialog (`SpeedUpDialog` →
+  `PotionPanel.openForIncubator`, remote `UsePotion`): `slot.potions[modifierId] = tier`
+  (best tier kept). On hatch `PetMath.rollModifiers` multiplies that mutation's chance and
+  a potion unlocks a weather mutation without its event (`PetMath.getHatchModifierChance`).
+- `PotionService`: remotes `BuyPotion(modifierId, tier)`, `UsePotion(number, modifierId,
+  tier)`, state provider `potions` ({ owned, isRestricted }). Probability boosts bought
+  with Robux-buyable money: refused where PolicyService restricts paid random items; the
+  panel shows each tier's chance per hatch with the player's luck.
 
 ## Quests
 - `QuestService`: daily quests (`Rewards.QUEST_POOL`, `QUESTS_PER_DAY`) and weekly quests
