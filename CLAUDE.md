@@ -302,7 +302,7 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 - Sold for money at the **Potion Stall** in the hub (`PotionStallBuilder`, alchemist NPC,
   prompt `PotionShopPrompt` opens the client `PotionPanel` in "Shop" mode; added at runtime
   to saved maps that lack it). Price = minutes of the buyer's income
-  (`Potions.getPrice`: `BASE_MINUTES` per mutation x tier `priceFactor`, floor `MIN_PRICE`).
+  (`Potions.getPrice`: `BASE_MINUTES` per mutation x tier `priceFactor`, floor `MIN_PRICE_PER_MINUTE` x minutes).
 - One potion per modifier (weather ones included) in 3 tiers (`Config/Potions` `TIERS`,
   chance x3 / x6 / x12). Owned: `data.potions["<modifierId>:<tier>"] = count`.
 - Used on an **incubating DNA** from its speed-up dialog (`SpeedUpDialog` →
