@@ -58,6 +58,14 @@ local Potions = {
 	-- Stall sign and the alchemist who runs it (bottles use each mutation's colour).
 	STALL_TITLE = "POTIONS",
 	NPC_NAME = "Mira the Alchemist",
+	-- Avatar catalog items the alchemist wears (HumanoidDescription properties). If one
+	-- is taken off the catalog she is built without them (PotionStallNpc).
+	NPC_OUTFIT = table.freeze({
+		HatAccessory = "2463692069", -- Knit Witch Hat (Roblox)
+		HairAccessory = "7193455510", -- Braided Hair - Red (Roblox)
+		Shirt = 14723384928, -- Black and Purple Halloween Witch
+		Pants = 14723387759, -- Black and Purple Halloween Witch
+	}),
 }
 
 for _, modifier in Modifiers.List do
