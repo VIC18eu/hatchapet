@@ -17,11 +17,14 @@
 	that many times faster (offline time is unaffected).
 
 	data.unlockedIncubators["N"] = true
-	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy?, eventId? }   (unix seconds, UserId)
+	data.incubators["N"] = { petId, startedAt, readyAt, helpedBy?, eventId?, potions? }   (unix seconds, UserId)
 
 	`eventId` is the last weather event (Config/Modifiers eventId) that ran while the DNA
 	was incubating: its mutation can still be rolled when the DNA is collected after the
 	event ended (EventService.getRollEventId).
+
+	`potions` = { [modifierId] = tier }: mutation potions used on the DNA (PotionService,
+	Config/Potions). They multiply those mutations' chances when it hatches.
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -33,6 +36,7 @@ local Modifiers = require(Shared.Config.Modifiers)
 local NumberFormat = require(Shared.Util.NumberFormat)
 local PetMath = require(Shared.PetMath)
 local Pets = require(Shared.Config.Pets)
+local Potions = require(Shared.Config.Potions)
 local Rarities = require(Shared.Config.Rarities)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -122,7 +126,8 @@ local function renderIncubator(handle, data, plotColor: Color3)
 		local rarity = PetMath.getRarityOf(slot.petId)
 		local remaining = slot.readyAt - os.time()
 		local helpedMark = if slot.helpedBy then " 🤝" else ""
-		handle.label.Text = `<font color="#{rarity.color:ToHex()}">{species.displayName}</font>\n⏳ {NumberFormat.duration(remaining)}{helpedMark}`
+		local potionMark = if slot.potions and next(slot.potions) then " 🧪" else ""
+		handle.label.Text = `<font color="#{rarity.color:ToHex()}">{species.displayName}</font>\n⏳ {NumberFormat.duration(remaining)}{helpedMark}{potionMark}`
 		handle.prompt.ActionText = "⚡ Hatch now"
 	else
 		local species = Pets.get(slot.petId)
@@ -193,7 +198,12 @@ local function hatch(player: Player, number: number)
 		uid = HttpService:GenerateGUID(false),
 		petId = slot.petId,
 		weight = PetMath.rollWeight(random),
-		modifiers = PetMath.rollModifiers(random, luckFactor * services.EventService.getModifierChanceMultiplier(), services.EventService.getRollEventId(slot.eventId)),
+		modifiers = PetMath.rollModifiers(
+			random,
+			luckFactor * services.EventService.getModifierChanceMultiplier(),
+			services.EventService.getRollEventId(slot.eventId),
+			Potions.getChanceMultipliers(slot.potions)
+		),
 		isInPen = false,
 		hatchedAt = os.time(),
 	}
@@ -382,6 +392,30 @@ function IncubatorService.advanceAll(player: Player, seconds: number): number
 	renderPlayer(player)
 	services.StateService.markDirty(player)
 	return count
+end
+
+-- Why a potion of `modifierId` / `tier` can't go on incubator `number` right now, or nil.
+function IncubatorService.getPotionBlockReason(player: Player, number: number, modifierId: string, tier: number): string?
+	local data = services.DataService.get(player)
+	if not data or getState(data, number) ~= "Incubating" then
+		return "Use potions on a DNA that is incubating!"
+	end
+	local usedPotions = getSlot(data, number).potions
+	local usedTier = usedPotions and usedPotions[modifierId]
+	if usedTier and usedTier >= tier then
+		return "This DNA already has that potion (or a stronger one)!"
+	end
+	return nil
+end
+
+-- Puts a potion on incubating DNA `number` (PotionService checked and took it first).
+function IncubatorService.applyPotion(player: Player, number: number, modifierId: string, tier: number)
+	local data = services.DataService.get(player)
+	local slot = getSlot(data, number)
+	slot.potions = slot.potions or {}
+	slot.potions[modifierId] = tier
+	services.StateService.markDirty(player)
+	renderPlayer(player)
 end
 
 -- Crystals finish an incubating DNA now; the price follows the time left.

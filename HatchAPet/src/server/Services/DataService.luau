@@ -91,7 +91,9 @@ local function createDefaultData()
 			Spins = 0, Hatches = 0, DnaBought = 0, RareHatches = 0, EpicHatches = 0, ModifierHatches = 0,
 			MoneyCollected = 0, Fusions = 0, Trades = 0, BoothSales = 0, IncubatorHelps = 0, PetsSold = 0,
 			DnaSold = 0, PlaySeconds = 0, SpeedUps = 0, CrystalsEarned = 0, CrystalsSpent = 0,
+			PotionsBought = 0, PotionsUsed = 0,
 		},
+		potions = {}, -- [Potions.getKey(modifierId, tier)] = count owned (Config/Potions)
 		-- Fusion Machine: each slot is false or { parents, result, cost, startedAt, readyAt }.
 		-- The parents live here (not in pets) while fusing, so nothing is lost on leave.
 		-- Slots 1..unlockedSlots can be used (the rest are bought with crystals or Robux).

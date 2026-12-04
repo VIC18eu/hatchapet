@@ -30,6 +30,8 @@ local FUNCTIONS = {
 	"BuyDailyDeal", -- () -> (ok, message)
 	"ClaimCrystalMine", -- () -> (ok, message)
 	"ClaimShopGift",
+	"BuyPotion", -- (modifierId, tier) -> (ok, message); Potion Stall, costs money
+	"UsePotion", -- (incubatorNumber, modifierId, tier) -> (ok, message)
 	"SellPet", -- (uid) -> (ok, message); zoo only
 	"SellDna", -- (uid) -> (ok, message); zoo only
 	"StartFusion", -- (uidA, uidB, slotIndex?) -> (ok, message)

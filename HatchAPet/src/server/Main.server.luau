@@ -29,6 +29,8 @@ local MAIN_WORLD_SERVICES = {
 	"CrystalService",
 	"PenService",
 	"IncubatorService",
+	-- Mutation potions: bought at the hub's Potion Stall, used on incubating DNA.
+	"PotionService",
 	"DnaService",
 	"FusionService",
 	-- Pet abilities and weather mutation powers in the pen.
