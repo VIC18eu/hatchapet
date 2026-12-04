@@ -300,7 +300,8 @@ PetRecord = { uid, petId, weight, modifiers = { [modifierId] = true }, isInPen, 
 
 ## Mutation potions (money sink, zoo only)
 - Sold for money at the **Potion Stall** in the hub, mirroring the Trade Plaza portal
-  (`PotionStallBuilder`; the alchemist is an R15 Roblox rig from `PotionStallNpc`,
+  (`PotionStallBuilder`; the alchemist is an R15 Roblox rig from `PotionStallNpc`
+  dressed in avatar catalog items, `Potions.NPC_OUTFIT`,
   prompt `PotionShopPrompt` opens the client `PotionPanel` in "Shop" mode; added at runtime
   to saved maps that lack it). Price = minutes of the buyer's income
   (`Potions.getPrice`: `BASE_MINUTES` per mutation x tier `priceFactor`, floor `MIN_PRICE_PER_MINUTE` x minutes).
