@@ -7,7 +7,7 @@
 	    used of each mutation, so a Shiny and a Gold potion can both be on one DNA.
 	  - Weather mutations (Electrified, Astral...) normally only roll during their event;
 	    with a potion on the DNA they can roll any time.
-	  - Price = minutes of the buyer's current income (never less than MIN_PRICE), so the
+	  - Price = minutes of the buyer's current income (never less than MIN_PRICE_PER_MINUTE per minute), so the
 	    stall stays a money sink from the first pets to the late game.
 
 	Owned potions: data.potions[Potions.getKey(modifierId, tier)] = count.
@@ -50,8 +50,9 @@ local BASE_MINUTES: { [string]: number } = {
 local Potions = {
 	TIERS = TIERS,
 	BASE_MINUTES = BASE_MINUTES,
-	-- A Small potion never costs less than this (x the tier's priceFactor).
-	MIN_PRICE = 2_500,
+	-- Floor for low incomes: a potion never costs less than this per minute of its price,
+	-- so rarer mutations stay pricier even for new players.
+	MIN_PRICE_PER_MINUTE = 1_000,
 	-- Most potions of one kind (mutation + tier) a player can hold.
 	MAX_OWNED = 99,
 	-- Stall sign and the alchemist who runs it (bottles use each mutation's colour).
@@ -82,7 +83,7 @@ end
 function Potions.getPrice(modifierId: string, tier: number, incomePerSecond: number): number
 	local tierConfig = TIERS[tier]
 	local minutes = BASE_MINUTES[modifierId] * tierConfig.priceFactor
-	local minimum = Potions.MIN_PRICE * tierConfig.priceFactor
+	local minimum = Potions.MIN_PRICE_PER_MINUTE * minutes
 	return math.floor(math.max(minimum, incomePerSecond * minutes * 60))
 end
 
