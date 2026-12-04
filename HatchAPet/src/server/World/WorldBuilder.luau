@@ -13,6 +13,7 @@ local Lighting = game:GetService("Lighting")
 local FusionMachineBuilder = require(script.Parent.FusionMachineBuilder)
 local PlotLayout = require(script.Parent.PlotLayout)
 local PotionStallBuilder = require(script.Parent.PotionStallBuilder)
+local PotionStallNpc = require(script.Parent.PotionStallNpc)
 local TravelPortalBuilder = require(script.Parent.TravelPortalBuilder)
 local WorldParts = require(script.Parent.WorldParts)
 
@@ -26,9 +27,12 @@ local HUB_SPAWN_POSITION = Vector3.new(0, 0.6, -30)
 local TRADE_PORTAL_ANGLE = math.rad(150)
 local TRADE_PORTAL_DISTANCE = 43
 local TRADE_PORTAL_NAME = "TradePortal"
--- The Potion Stall faces the Fusion Machine, on the other side of the spawn from the portal.
-local POTION_STALL_ANGLE = math.rad(220)
-local POTION_STALL_DISTANCE = 31
+--[[
+	The Potion Stall mirrors the Trade Plaza portal across the spawn (like the two
+	leaderboards on the other side), with its back to the hub ring, facing the centre.
+]]
+local POTION_STALL_ANGLE = math.rad(210)
+local POTION_STALL_DISTANCE = 41
 
 local function getPotionStallOrigin(): CFrame
 	local position = Vector3.new(math.sin(POTION_STALL_ANGLE), 0, math.cos(POTION_STALL_ANGLE)) * POTION_STALL_DISTANCE + Vector3.new(0, 0.5, 0)
@@ -204,8 +208,15 @@ local function ensureHubAdditions(world: Instance)
 	if not hub:FindFirstChild(TRADE_PORTAL_NAME, true) then
 		buildTradePortal(hub)
 	end
-	if not hub:FindFirstChild(PotionStallBuilder.MODEL_NAME, true) then
+	local potionStall = hub:FindFirstChild(PotionStallBuilder.MODEL_NAME, true)
+	if not potionStall then
 		PotionStallBuilder.build(hub, getPotionStallOrigin())
+	else
+		-- A stall saved into the place keeps its alchemist; animations only start at runtime.
+		local alchemist = potionStall:FindFirstChild(PotionStallNpc.MODEL_NAME)
+		if alchemist then
+			PotionStallNpc.startIdle(alchemist)
+		end
 	end
 	if hub:FindFirstChild(FusionMachineBuilder.MODEL_NAME, true) then
 		return
