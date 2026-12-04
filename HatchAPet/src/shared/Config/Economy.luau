@@ -40,7 +40,8 @@ local Economy = {
 	-- The helper must stand this close to the incubator (server-side check).
 	INCUBATOR_HELP_MAX_DISTANCE = 20,
 
-	LUCK_MAX_LEVEL = 10,
+	-- Cost keeps growing x5 per level, so the last levels are a long late-game goal.
+	LUCK_MAX_LEVEL = 20,
 	LUCK_BASE_COST = 2_500,
 	LUCK_COST_GROWTH = 5,
 	LUCK_BONUS_PER_LEVEL = 0.05,
